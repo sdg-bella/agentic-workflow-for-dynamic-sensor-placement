@@ -1,32 +1,30 @@
 <html><head><link rel="stylesheet" href="base.css"><style>
-.wrap{position:absolute;top:250px;left:0;right:0;display:grid;grid-template-columns:1.55fr 1fr;gap:70px}
-table{border-collapse:collapse;width:100%}
-th{font:500 17px PlexMono;letter-spacing:.1em;color:var(--ink3);text-align:center;padding:0 0 12px;text-transform:uppercase}
-th:first-child{text-align:left}
-td{border-top:1.5px solid var(--line);padding:11px 0;font:500 25px Plex;text-align:center}
-td:first-child{text-align:left}
-td small{display:block;font:400 17px Plex;color:var(--ink2);margin-top:3px}
-.dot{display:inline-block;width:30px;height:30px;border-radius:50%;background:var(--ink)}
-.dot.s{background:#5f8a63}.dot.q{background:var(--sage);border:2px solid #8fae88}.dot.f{background:var(--rust)}.dot.x{background:none;border:2.5px dashed var(--gold);border-radius:4px}
-.side h2{font:400 44px/1.15 Fraunces;margin-bottom:26px}
-.side p{font-size:23px;line-height:1.5;color:var(--ink2);margin-bottom:20px}
-.side .q{font:italic 30px/1.35 Fraunces;color:var(--ink);border-left:5px solid var(--sage);padding-left:22px;margin-top:30px}
-</style></head><body><div class="band"></div><div class="frame">
-<div class="kicker">Model choice is part of the design</div>
-<h1>Different agents, <i>different models,</i><br>different strengths.</h1>
-<div class="wrap"><table>
-<tr><th>Agent</th><th>Haiku<br>5.5</th><th>Sonnet<br>5.5</th><th>Opus<br>5.5</th><th>Fable<br>5.2</th><th>Script</th></tr>
-<tr><td>Intake<small>reads the file profile, suggests settings</small></td><td><span class="dot q"></span></td><td></td><td></td><td></td><td></td></tr>
-<tr><td>Librarian<small>searches a checked library with tools</small></td><td><span class="dot q"></span></td><td></td><td></td><td></td><td></td></tr>
-<tr><td>Three analysts + personal<small>one slice of the results each</small></td><td></td><td><span class="dot s"></span></td><td></td><td></td><td></td></tr>
-<tr><td>Supervisor<small>plans, gates, writes the summary</small></td><td></td><td></td><td><span class="dot"></span></td><td></td><td></td></tr>
-<tr><td>Expert panel<small>three simulated domain voices</small></td><td></td><td></td><td><span class="dot"></span></td><td></td><td></td></tr>
-<tr><td>Critic<small>overclaims, missed chances, future work</small></td><td></td><td></td><td></td><td><span class="dot f"></span></td><td></td></tr>
-<tr><td>Proofreader<small>every number against the facts sheet</small></td><td></td><td></td><td></td><td></td><td><span class="dot x"></span></td></tr>
-</table>
-<div class="side"><h2>Fast where the job is routine. Careful where it judges.</h2>
-<p>Reading a file profile or looking up a source needs speed, not depth. Weighing drafts and writing the summary needs care. Critique needs the strongest model, thinking hard.</p>
-<p>Checking numbers needs no model at all, so a script does it.</p>
-<div class="q">“A team grading its own work is biased. The critic exists to catch what it missed.”</div>
-<p style="font-size:18px;margin-top:14px;color:var(--ink3)">from the critic’s brief in the tool</p></div></div>
-</div><div class="foot"><span>Any role can be switched to another model or provider on the Agents tab</span><span>02</span></div></body></html>
+.blob1{width:460px;height:460px;background:var(--butter);left:-160px;bottom:-200px}
+.models{position:absolute;top:220px;left:0;right:0;display:grid;grid-template-columns:repeat(4,1fr);gap:28px}
+.mod{background:#fff;border-radius:34px;padding:28px 28px 24px;box-shadow:0 5px 0 #dbe7d4;height:430px}
+.mod .tag{display:inline-block;font:600 22px Fredoka;border-radius:999px;padding:5px 16px;background:var(--mist)}
+.mod h3{font:500 48px Fredoka;margin:14px 0 2px}.mod .w{font:700 22px Nunito;color:var(--ink2)}
+.mod ul{list-style:none;padding:0;margin-top:22px}.mod li{font:700 23px Nunito;padding:9px 0;border-top:2.5px dotted #cfdec8}
+.mod.f{background:#fff6f1;box-shadow:0 5px 0 var(--peach)}.mod.f .tag{background:var(--peach)}
+.mod.h .tag{background:var(--butter)}.mod.o .tag{background:var(--sage)}
+.sizes{position:absolute;left:0;right:0;top:700px;display:flex;gap:22px;align-items:center}
+.sizes .t{font:500 34px Fredoka;width:250px;line-height:1.1}
+.sz{flex:1;background:#ffffffcc;border-radius:26px;padding:16px 22px;border:3px solid transparent}
+.sz.on{border-color:var(--leaf);background:#fff}
+.sz b{font:600 28px Fredoka}.sz div{font:600 19px Nunito;color:var(--ink2);margin-top:4px}
+.sz .c{font:700 20px Nunito;color:var(--forest);margin-top:8px}
+</style></head><body><div class="blob blob1"></div><div class="frame">
+<span class="sticker">model choice is part of the design</span>
+<h1>Different jobs, <em>different models.</em></h1>
+<div class="models">
+ <div class="mod h"><span class="tag">quick</span><h3>Haiku 5.5</h3><div class="w">fast and routine</div><ul><li>Intake agent</li><li>Librarians</li><li>extra analysts</li></ul></div>
+ <div class="mod"><span class="tag">steady</span><h3>Sonnet 5.5</h3><div class="w">balanced analysis</div><ul><li>Analysts</li><li>Personal analyst</li><li>extra critics</li></ul></div>
+ <div class="mod o"><span class="tag">careful</span><h3>Opus 5.5</h3><div class="w">synthesis &amp; judgment</div><ul><li>Supervisor</li><li>Expert panel</li><li>extra analysts, critics</li></ul></div>
+ <div class="mod f"><span class="tag">thinks hard</span><h3>Fable 5.2</h3><div class="w">high effort, critique</div><ul><li>Lead critic</li><li>its whole job: disagree</li></ul></div>
+</div>
+<div class="sizes"><div class="t">pick your team size</div>
+ <div class="sz"><b>Lean</b><div>one per role</div><div class="c">9–10 calls</div></div>
+ <div class="sz on"><b>Standard</b><div>2 analysts, 2 critics per slice</div><div class="c">13–14 calls</div></div>
+ <div class="sz"><b>Large</b><div>3 per slice, 5 voices</div><div class="c">19–20 calls</div></div>
+ <div class="sz"><b>Maximum</b><div>5 per slice, 5 critics</div><div class="c">29–30 calls</div></div></div>
+</div><div class="foot"><span>Each extra copy takes a new angle (skeptic, practitioner, theorist…) and, if you like, a new model</span><b>2</b></div></body></html>

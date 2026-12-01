@@ -1,39 +1,39 @@
 <html><head><link rel="stylesheet" href="base.css"><style>
-.flow{position:absolute;top:240px;left:0;right:0;display:grid;grid-template-columns:300px 60px 1fr 60px 1fr 60px 330px;align-items:stretch}
-.col h3{font:500 18px PlexMono;letter-spacing:.14em;color:var(--ink3);margin-bottom:16px}
-.eng{background:var(--ink);color:var(--paper);border-radius:4px;padding:28px;height:520px;display:flex;flex-direction:column;justify-content:space-between}
-.eng b{font:400 40px/1.1 Fraunces}.eng p{font-size:21px;line-height:1.45;color:#cfe0c9}
-.eng .sheet{border:1.5px dashed #8fae88;padding:14px;font:17px/1.5 PlexMono;color:var(--sage)}
-.arr{display:flex;align-items:center;justify-content:center}
-.arr svg{width:50px}
-.stack{display:flex;flex-direction:column;gap:14px}
-.a{border-left:6px solid var(--sage);background:#fff;padding:14px 20px;height:119px;display:flex;flex-direction:column;justify-content:center}
-.a .n{font:600 26px Plex}.a .m{font:17px PlexMono;color:var(--ink2);margin-top:6px}
-.a.crit{border-left-color:var(--rust)}.a.script{border-left-color:var(--gold);background:transparent;border:1.5px dashed var(--gold);border-left-width:6px}
-.tabs{background:var(--sage2);padding:26px;height:520px;border-radius:4px}
-.tabs div{font:400 27px/1.2 Fraunces;padding:13px 0;border-bottom:1.5px solid var(--line)}
-.tabs div:last-child{border:0}
-.sup{position:absolute;left:0;right:0;top:810px;border:2px solid var(--ink);padding:16px 26px;display:flex;gap:30px;align-items:baseline;background:#fff}
-.sup b{font:600 26px Plex}.sup span{font:18px PlexMono;color:var(--ink2)}.sup em{font:italic 23px Fraunces;color:var(--ink2);margin-left:auto}
-</style></head><body><div class="band"></div><div class="frame">
-<div class="kicker">Inside the tool · after every run</div>
-<h1>The engine computes. <i>A team of agents interprets.</i></h1>
-<div class="flow">
- <div class="col"><h3>1 · ENGINE</h3><div class="eng"><b>Certificate engine</b><p>Exact numbers from code: eligibility, radii, movement, coverage.</p><div class="sheet">facts sheet →<br>the only thing<br>agents see</div></div></div>
- <div class="arr"><svg viewBox="0 0 50 20"><path d="M0 10H44M36 3l9 7-9 7" fill="none" stroke="#47604f" stroke-width="2.5"/></svg></div>
- <div class="col"><h3>2 · ANALYZE</h3><div class="stack">
-  <div class="a"><div class="n">Certificate analyst</div><div class="m">sonnet 5.5</div></div>
-  <div class="a"><div class="n">Forecast analyst</div><div class="m">sonnet 5.5</div></div>
-  <div class="a"><div class="n">Data &amp; geometry analyst</div><div class="m">sonnet 5.5</div></div>
-  <div class="a"><div class="n">Personal analyst · your goal</div><div class="m">sonnet 5.5</div></div></div></div>
- <div class="arr"><svg viewBox="0 0 50 20"><path d="M0 10H44M36 3l9 7-9 7" fill="none" stroke="#47604f" stroke-width="2.5"/></svg></div>
- <div class="col"><h3>3 · CHALLENGE</h3><div class="stack">
-  <div class="a"><div class="n">Librarian · checked library only</div><div class="m">haiku 5.5 + search tools</div></div>
-  <div class="a script"><div class="n">Proofreader</div><div class="m">a script, not a model</div></div>
-  <div class="a"><div class="n">Expert panel · 3 voices</div><div class="m">opus 5.5</div></div>
-  <div class="a crit"><div class="n">Critic · paid to disagree</div><div class="m">fable 5.2 · effort high</div></div></div></div>
- <div class="arr"><svg viewBox="0 0 50 20"><path d="M0 10H44M36 3l9 7-9 7" fill="none" stroke="#47604f" stroke-width="2.5"/></svg></div>
- <div class="col"><h3>4 · TABS</h3><div class="tabs"><div>Highlights &amp; summary</div><div>Analysis</div><div>Expert commentary</div><div>Sources</div><div>Future work &amp; missed opportunities</div></div></div>
+.blob1{width:520px;height:520px;background:var(--sage);right:-140px;top:-180px}
+.row{position:absolute;top:250px;left:0;right:0;display:grid;grid-template-columns:330px 1fr 1fr 300px;gap:44px;align-items:start}
+.eng{background:var(--forest);color:#f3f7ee;border-radius:34px;padding:34px 30px;height:570px;position:relative}
+.eng h3{font:500 42px/1.1 Fredoka}.eng p{font-size:23px;line-height:1.45;margin-top:18px;color:#d6e6d0}
+.eng .fs{position:absolute;left:30px;right:30px;bottom:30px;background:#f3f7ee;color:var(--forest);border-radius:22px;padding:16px 20px;font:600 22px Nunito}
+.lab{font:600 26px Fredoka;color:var(--ink2);margin:0 0 14px 8px}
+.card{position:relative;background:#fff;border-radius:24px;padding:16px 22px;margin-bottom:16px;box-shadow:0 4px 0 #dbe7d4;display:flex;justify-content:space-between;align-items:center;height:112px}
+.card.stack::before,.card.stack::after{content:"";position:absolute;inset:0;border-radius:24px;background:#fff;z-index:-1;box-shadow:0 4px 0 #dbe7d4}
+.card.stack::before{transform:translate(10px,-9px) rotate(1.2deg)}.card.stack::after{transform:translate(5px,-4px) rotate(.5deg)}
+.card .n{font:700 27px Nunito}.card .m{font:600 19px Nunito;color:var(--ink2);margin-top:4px}
+.card .x{font:600 24px Fredoka;background:var(--mist);border-radius:999px;padding:6px 14px;white-space:nowrap}
+.card.crit{background:#fff6f1;box-shadow:0 4px 0 var(--peach)}.card.crit .x{background:var(--peach)}
+.card.script{background:transparent;border:3px dashed var(--sage-d);box-shadow:none}
+.tabs{background:var(--sage);border-radius:34px;padding:30px;height:570px}
+.tabs h3{font:500 34px Fredoka;margin-bottom:14px}
+.tabs div{font:700 24px Nunito;background:#ffffffb0;border-radius:999px;padding:11px 20px;margin-bottom:12px}
+.sup{position:absolute;left:0;right:0;top:845px;background:#fff;border-radius:999px;padding:18px 34px;display:flex;align-items:center;gap:24px;box-shadow:0 4px 0 #dbe7d4}
+.sup b{font:600 30px Fredoka}.sup span{font:600 21px Nunito;color:var(--ink2)}
+.sup .x{margin-left:auto;font:600 22px Fredoka;background:var(--butter);border-radius:999px;padding:6px 16px}
+</style></head><body><div class="blob blob1"></div><div class="frame">
+<span class="sticker">inside the tool, after every run</span>
+<h1>Code does the maths. <em>A whole team</em><br>of agents explains it.</h1>
+<div class="row">
+ <div class="eng"><h3>Certificate engine</h3><p>Eligibility, radii, movement and coverage, computed exactly.</p><div class="fs">→ a facts sheet: the only thing the agents ever see</div></div>
+ <div><div class="lab">analyze</div>
+  <div class="card stack"><div><div class="n">Certificate analysts</div><div class="m">sonnet, opus, haiku</div></div><span class="x">×1–5</span></div>
+  <div class="card stack"><div><div class="n">Forecast analysts</div><div class="m">sonnet, opus, haiku</div></div><span class="x">×1–5</span></div>
+  <div class="card stack"><div><div class="n">Data &amp; geometry analysts</div><div class="m">sonnet, opus, haiku</div></div><span class="x">×1–5</span></div>
+  <div class="card stack"><div><div class="n">Personal analysts · your goal</div><div class="m">sonnet, opus, haiku</div></div><span class="x">×1–3</span></div></div>
+ <div><div class="lab">challenge</div>
+  <div class="card stack"><div><div class="n">Librarians</div><div class="m">haiku, sonnet · checked library</div></div><span class="x">×1–3</span></div>
+  <div class="card script"><div><div class="n">Proofreader</div><div class="m">a script, not a model</div></div><span class="x">every number</span></div>
+  <div class="card"><div><div class="n">Expert panel</div><div class="m">opus</div></div><span class="x">2–6 voices</span></div>
+  <div class="card stack crit"><div><div class="n">Critics · paid to disagree</div><div class="m">fable, opus, sonnet</div></div><span class="x">×1–5</span></div></div>
+ <div class="tabs"><h3>you get tabs</h3><div>Highlights &amp; summary</div><div>Analysis</div><div>Expert commentary</div><div>Sources</div><div>Future work</div></div>
 </div>
-<div class="sup"><b>Supervisor</b><span>opus 5.5</span><span>plans · briefs · gates drafts · writes the summary · one fix if flagged</span><em>+ an intake agent (haiku) that reads your file first</em></div>
-</div><div class="foot"><span>Yin &amp; Schaposnik · movement certificates</span><span>01</span></div></body></html>
+<div class="sup"><b>Supervisor</b><span>opus · plans, briefs, gates, writes the summary</span><span class="x">+ intake agent reads your file first</span></div>
+</div><div class="foot"><span>Yin &amp; Schaposnik · movement certificates</span><b>1</b></div></body></html>

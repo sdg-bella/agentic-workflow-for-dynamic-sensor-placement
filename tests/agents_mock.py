@@ -61,6 +61,27 @@ async def main():
                 if url.startswith('http'): await (await pg.query_selector(f'section[data-view={tab}]')).screenshot(path=f'tests/shots/ag_{tab}.png')
             await pg.click('button[data-rtab=agents]'); await pg.wait_for_timeout(200)
             if url.startswith('http'): await (await pg.query_selector('#view-agents')).screenshot(path='tests/shots/ag_agents.png')
+            # Second run: the large team (three agents per slice, three critics, two librarians, five voices)
+            await pg.select_option('#ag-preset', 'large'); await pg.wait_for_timeout(200)
+            print('estimate:', await pg.inner_text('#ag-est'))
+            before = len(await pg.evaluate('window.__mockCalls'))
+            await pg.click('#ag-run')
+            await pg.wait_for_function("!document.querySelector('#ag-run').disabled", timeout=60000)
+            calls2 = (await pg.evaluate('window.__mockCalls'))[before:]
+            from collections import Counter
+            print('large-team calls', len(calls2), dict(Counter(calls2)))
+            assert len(calls2) == 20, calls2
+            ncards = await pg.evaluate("document.querySelectorAll('#view-analysis .ag-card').length")
+            print('analysis cards', ncards)
+            assert ncards == 11
+            await pg.click('button[data-rtab=future]'); await pg.wait_for_timeout(200)
+            print('[future, large]', (await pg.inner_text('#view-future')).replace('\n',' | ')[:300])
+            if url.startswith('http'):
+                await (await pg.query_selector('section[data-view=future]')).screenshot(path='tests/shots/ag_future_large.png')
+                await pg.click('button[data-rtab=analysis]'); await pg.wait_for_timeout(200)
+                await (await pg.query_selector('section[data-view=analysis]')).screenshot(path='tests/shots/ag_analysis_large.png')
+                await pg.click('button[data-rtab=agents]'); await pg.wait_for_timeout(200)
+                await (await pg.query_selector('#view-agents')).screenshot(path='tests/shots/ag_agents_large.png')
             marks = await pg.evaluate("document.querySelectorAll('mark.unverified').length")
             print('unverified marks:', marks, 'ERRS', errs[:5])
             assert len(calls) == 11 and marks > 0, 'agent pipeline did not complete'

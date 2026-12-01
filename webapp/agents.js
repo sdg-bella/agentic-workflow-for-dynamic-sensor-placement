@@ -36,6 +36,53 @@ const ROLES = [
 ];
 const roleById = Object.fromEntries(ROLES.map(r => [r.id, r]));
 
+/* ------------------------------------------------------------------ teams: several agents per role */
+// Each extra copy of a role gets its own angle (lens) and, when "mix models" is on, a different model.
+const TEAM_ROLES = ['certificate', 'forecast', 'data', 'personal', 'librarian', 'critic'];
+const KIND = { certificate: 'analyst', forecast: 'analyst', data: 'analyst', personal: 'analyst', librarian: 'librarian', critic: 'critic' };
+const LENSES = {
+  analyst: [
+    { name: 'Lead', note: '' },
+    { name: 'Skeptic', note: 'Look hardest for what the numbers do not show and for weak spots in the obvious reading.' },
+    { name: 'Practitioner', note: 'Focus on what an engineer placing real sensors would do differently because of these results.' },
+    { name: 'Theorist', note: 'Tie the results to the theorem: which hypothesis binds, which constant drives the bound, and why.' },
+    { name: 'Explainer', note: 'Write for a reader new to the topic, defining every term you use.' }
+  ],
+  librarian: [
+    { name: 'General', note: '' },
+    { name: 'Methods', note: 'Prefer sources on methods, theory and software.' },
+    { name: 'Domain', note: 'Prefer sources on the application domain and datasets.' }
+  ],
+  critic: [
+    { name: 'Methods', note: 'Focus on statistical validity: calibration, dependence between windows, sample sizes, small counts.' },
+    { name: 'Theory', note: 'Focus on whether each claim matches the theorem’s hypotheses and what is actually guaranteed.' },
+    { name: 'Domain', note: 'Focus on whether the conclusions would hold for a practitioner with real sensors and real data.' },
+    { name: 'Reproducibility', note: 'Focus on settings, preprocessing and choices a reader would need to rerun or could have chosen differently.' },
+    { name: 'Devil’s advocate', note: 'Argue the strongest honest case that these results are less useful than the drafts say.' }
+  ]
+};
+const MODEL_POOL = {
+  analyst: ['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-5-5'],
+  librarian: ['claude-haiku-5-5', 'claude-sonnet-5-5'],
+  critic: ['claude-fable-5-2', 'claude-opus-5-5', 'claude-sonnet-5-5']
+};
+const PRESETS = {
+  lean: { label: 'Lean: one per role', team: { certificate: 1, forecast: 1, data: 1, personal: 1, librarian: 1, experts: 3, critic: 1 } },
+  standard: { label: 'Standard: two analysts and two critics per slice', team: { certificate: 2, forecast: 2, data: 2, personal: 1, librarian: 1, experts: 3, critic: 2 } },
+  large: { label: 'Large: three per slice', team: { certificate: 3, forecast: 3, data: 3, personal: 2, librarian: 2, experts: 5, critic: 3 } },
+  max: { label: 'Maximum: five per slice', team: { certificate: 5, forecast: 5, data: 5, personal: 3, librarian: 3, experts: 6, critic: 5 } }
+};
+const TEAM_MAX = { certificate: 5, forecast: 5, data: 5, personal: 3, librarian: 3, experts: 6, critic: 5 };
+function makeInstance(rid, k, size, diverse) {
+  const base = roleById[rid], kind = KIND[rid], lenses = LENSES[kind], pool = MODEL_POOL[kind];
+  const lens = size > 1 ? lenses[k % lenses.length] : { name: '', note: '' };
+  const own = (settings.perRole[rid] || {}).model;
+  const model = (diverse && k > 0) ? pool[k % pool.length] : (own || base.model);
+  const r = Object.assign({}, base, { id: rid + ':' + k, parent: rid, inst: k, lens, model, name: size > 1 ? base.name + ' · ' + lens.name : base.name, pinned: !(diverse && k > 0) && !!own });
+  roleById[r.id] = r; return r;
+}
+const callsFor = (team, goal) => 1 + team.certificate + team.forecast + team.data + (goal ? team.personal : 0) + team.librarian + 1 + team.critic + 1;
+
 /* ------------------------------------------------------------------ library (checked sources only) */
 const LIBRARY = [
   { id: 'yin-p1', title: 'Movement stability of D-optimal sensor configurations (Paper 1)', who: 'Yin & Schaposnik', year: 2026, url: '', tags: 'retrospective certificate theorem distance margin projector drift d-optimal movement' },
@@ -145,7 +192,7 @@ function proofread(text, facts) {
 }
 
 /* ------------------------------------------------------------------ providers */
-const settings = { provider: 'auto', anthropicKey: '', openaiKey: '', openaiBase: 'https://openrouter.ai/api/v1', perRole: {} };
+const settings = { provider: 'auto', anthropicKey: '', openaiKey: '', openaiBase: 'https://openrouter.ai/api/v1', perRole: {}, preset: 'lean', team: Object.assign({}, PRESETS.lean.team), diverse: true };
 let claudeSample = null, claudeLimits = null;
 (async () => {
   try { if (window.claude && window.claude.use) { claudeSample = await window.claude.use('sample'); if (claudeSample) claudeLimits = await claudeSample.limits().catch(() => null); } } catch (e) { claudeSample = null; }
@@ -153,7 +200,7 @@ let claudeSample = null, claudeLimits = null;
 })();
 function providerFor(role) {
   if (window.__agentMock) return 'mock';
-  const p = (settings.perRole[role.id] || {}).provider || settings.provider;
+  const p = (settings.perRole[role.parent || role.id] || {}).provider || settings.provider;
   if (p !== 'auto') return p;
   if (claudeSample) return 'claude';
   if (settings.anthropicKey) return 'anthropic';
@@ -161,10 +208,11 @@ function providerFor(role) {
   return null;
 }
 function modelFor(role, provider) {
-  const own = (settings.perRole[role.id] || {}).model;
-  if (own) return own;
-  if (provider === 'openai') return '';
-  return role.model;
+  const rid = role.parent || role.id;
+  const own = (settings.perRole[rid] || {}).model;
+  if (provider === 'openai') return own || '';
+  if (role.parent) return role.model;  // copies of a role: already resolved (your choice, the default, or the model pool)
+  return own || role.model;
 }
 function parseJSON(text) {
   const t = String(text || '').trim();
@@ -183,7 +231,7 @@ async function callAgent(role, prompt, opts) {
   const t0 = performance.now();
   let text, modelApplied = null, tierApplied = null;
   if (provider === 'mock') {
-    const r = await window.__agentMock(role.id, prompt, opts);
+    const r = await window.__agentMock(role.parent || role.id, prompt, opts);
     text = r.text; modelApplied = 'mock';
   } else if (provider === 'claude') {
     const o = { onText: opts.onText, signal: opts.signal, modelTier: role.tier };
@@ -253,7 +301,8 @@ Reply with only one JSON object:
 {"data_type": "one short phrase", "suggested": {"zero_is_missing": true|false, "max_missing_pct": number, "q": number, "K": number, "m": number, "n": number}, "warnings": ["short sentence", ...], "explanation": "two or three sentences in plain language"}
 Only include a suggested field if you would change it or confirm it with a reason.`;
 }
-function promptPlan(f) {
+function promptPlan(f, nExperts) {
+  nExperts = nExperts || 3;
   return `You are the supervisor of a small team of analysis agents inside a scientific web tool. The tool has just computed movement certificates for a dataset. Plan the write-up.
 
 ${RULES}
@@ -264,10 +313,11 @@ Team: certificate analyst (retrospective certificate), forecast analyst (forecas
 ${factsBlock(f)}
 
 Reply with only one JSON object:
-{"data_type": "what kind of data this is, in a few words", "focus": "one sentence: the main story of these results", "questions": {"certificate": ["...", "..."], "forecast": ["...", "..."], "data": ["...", "..."]}, "personal_angle": "how to answer the user's goal, or null if no goal", "experts": [{"persona": "name of the role, e.g. traffic operations engineer", "why": "why this view matters here"}, x3], "library_queries": ["short search query", x3 to 5], "risks": ["ways a reader could misread these results", ...]}`;
+{"data_type": "what kind of data this is, in a few words", "focus": "one sentence: the main story of these results", "questions": {"certificate": ["...", "..."], "forecast": ["...", "..."], "data": ["...", "..."]}, "personal_angle": "how to answer the user's goal, or null if no goal", "experts": [{"persona": "name of the role, e.g. traffic operations engineer", "why": "why this view matters here"}, exactly ${nExperts} of these, each from a different field], "library_queries": ["short search query", x3 to 5], "risks": ["ways a reader could misread these results", ...]}`;
 }
 function promptAnalyst(role, f, plan) {
-  const scope = { certificate: 'the retrospective certificate: how often it applies, how informative it is, how far optimal sets actually move, and why transitions are ineligible (which smallness condition fails).', forecast: 'the forecasters and the prospective certificate: signal versus projector error, the buffer zeta, coverage, how many certificates were issued and why, and how well each forecaster predicts the next optimal set and the nominal radius.', data: 'the data and geometry: data quality and preprocessing choices, the movement graph and subnetwork, the four dataset properties and the regime, and time-of-day patterns.' }[role.id];
+  const rid = role.parent || role.id;
+  const scope = { certificate: 'the retrospective certificate: how often it applies, how informative it is, how far optimal sets actually move, and why transitions are ineligible (which smallness condition fails).', forecast: 'the forecasters and the prospective certificate: signal versus projector error, the buffer zeta, coverage, how many certificates were issued and why, and how well each forecaster predicts the next optimal set and the nominal radius.', data: 'the data and geometry: data quality and preprocessing choices, the movement graph and subnetwork, the four dataset properties and the regime, and time-of-day patterns.' }[rid];
   return `You are the ${role.name} on a team writing up results from a scientific web tool. Your scope is ${scope}
 
 ${RULES}
@@ -275,17 +325,19 @@ ${GLOSSARY}
 
 The supervisor’s focus: ${plan.focus || 'n/a'}
 Questions assigned to you:
-${(plan.questions && plan.questions[role.id] || []).map(q => '- ' + q).join('\n') || '- Describe what matters most in your scope.'}
+${(plan.questions && plan.questions[rid] || []).map(q => '- ' + q).join('\n') || '- Describe what matters most in your scope.'}
 
-${factsBlock(f)}
+${lensNote(role)}${factsBlock(f)}
 
 Write 150 to 300 words in Markdown: a one-sentence answer first, then short sections or bullets. Quote numbers exactly as in FACTS. End with one line starting "Caveat:".`;
 }
-function promptPersonal(f, plan) {
+const lensNote = role => role.lens && role.lens.note ? `Your angle: ${role.lens.name}. ${role.lens.note} Other agents cover the same ground from other angles, so stay in yours.\n\n` : '';
+function promptPersonal(f, plan, role) {
   return `You are the personal analyst. The user told the tool what they want to know or decide. Answer them directly, using these results.
 
 USER GOAL: ${f.user_goal}
 Supervisor’s note on the angle: ${plan.personal_angle || 'n/a'}
+${role ? lensNote(role) : ''}
 
 ${RULES}
 ${GLOSSARY}
@@ -294,11 +346,12 @@ ${factsBlock(f)}
 
 Write 120 to 250 words in Markdown, addressed to the user. Start with the direct answer. Then what in the results supports it, then what they should do or check next. Quote numbers exactly as in FACTS.`;
 }
-function promptLibrarian(f, plan, inline) {
+function promptLibrarian(f, plan, inline, role) {
   return `You are the librarian. Find sources that help a reader understand or extend these results. You may ONLY recommend sources from the tool’s checked library${inline ? ' listed below' : ', which you search with the search_library tool (and get_source for details)'}. Never invent a reference. If an important topic has no source in the library, list it as a gap.
 
 Topics to cover (from the supervisor): ${(plan.library_queries || []).join('; ') || 'the main results'}
 Data type: ${plan.data_type || 'unknown'}; main story: ${plan.focus || 'n/a'}
+${role ? lensNote(role) : ''}
 ${inline ? '\nLIBRARY (JSON):\n' + JSON.stringify(LIBRARY.map(s => ({ id: s.id, title: s.title, who: s.who, year: s.year, tags: s.tags }))) : ''}
 
 FACTS summary: retrospective ${JSON.stringify(f.retrospective.all_sampled)}; prospective buffer ${f.prospective ? f.prospective.buffer : 'off'}.
@@ -308,7 +361,7 @@ Reply with only one JSON object:
 Choose 4 to 8 sources.`;
 }
 function promptExperts(f, plan, drafts) {
-  return `You are convening a short expert panel on results from a scientific web tool. Write as these three experts, each in their own voice, staying within what the FACTS support:
+  return `You are convening a short expert panel on results from a scientific web tool. Write as these ${(plan.experts || []).length || 3} experts, each in their own voice, staying within what the FACTS support:
 ${(plan.experts || []).map((e, i) => `${i + 1}. ${e.persona}: ${e.why}`).join('\n')}
 
 ${RULES}
@@ -322,13 +375,13 @@ ${drafts}
 Reply with only one JSON object:
 {"panel": [{"persona": "...", "comment": "80 to 140 words: what they find convincing, what worries them, what they would do next", "agrees_with": "one sentence", "disagrees_with": "one sentence"}], "consensus": "one or two sentences"}`;
 }
-function promptCritic(f, drafts, flags, library) {
-  return `You are the critic on this team. Your job is to disagree usefully. A team grading its own work is biased; you exist to catch what it missed.
+function promptCritic(f, drafts, flags, library, role) {
+  return `You are ${role && role.lens && role.lens.name ? 'the ' + role.lens.name.toLowerCase() + ' critic' : 'the critic'} on this team. Your job is to disagree usefully. A team grading its own work is biased; you exist to catch what it missed.
 
 ${RULES}
 ${GLOSSARY}
 
-Look for:
+${role ? lensNote(role) : ''}Look for:
 1. Overclaims: a draft presents an observation as a guarantee, generalizes from synthetic data, or reads too much into small counts.
 2. Missed opportunities in THIS analysis: settings not tried (buffer type, calibration method, alpha, q, K, m, n, graph choice), comparisons not made, diagnostics in FACTS that no draft used.
 3. Future work: concrete next studies, each with what it would show and roughly how much work it is.
@@ -369,30 +422,61 @@ Give 4 to 6 highlights.`;
 }
 
 /* ------------------------------------------------------------------ run state */
-const run = { status: {}, out: {}, log: [], flags: [], running: false, ctl: null, factsAt: null };
+const run = { status: {}, out: {}, log: [], flags: [], running: false, ctl: null, factsAt: null, inst: {} };
 function setStatus(id, st, extra) { run.status[id] = Object.assign(run.status[id] || {}, { st }, extra || {}); drawPipeline(); }
 function log(id, msg) { run.log.push({ t: new Date(), id, msg }); const el = $('#ag-log'); if (el) el.innerHTML = renderLog(); }
-const draftsText = () => ['certificate', 'forecast', 'data', 'personal'].filter(k => run.out[k]).map(k => `--- ${roleById[k].name} ---\n${run.out[k]}`).join('\n\n');
+const ANALYST_IDS = ['certificate', 'forecast', 'data', 'personal'];
+const draftsOf = rid => (run.out.drafts && run.out.drafts[rid]) || [];
+const draftsText = () => ANALYST_IDS.flatMap(rid => draftsOf(rid).filter(d => d.text).map(d => `--- ${roleById[d.id].name} ---\n${d.text}`)).join('\n\n');
+const normTitle = t => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+function mergeCritics(list) {
+  const out = { overclaims: [], missed_opportunities: [], future_work: [], questions_for_authors: [], verdicts: [] };
+  const seen = {};
+  const add = (key, item, by, tkey) => { const t = normTitle(typeof item === 'string' ? item : item[tkey]); const k = key + '|' + t; if (t && seen[k]) { seen[k].by.push(by); return; } const o = typeof item === 'string' ? { text: item, by: [by] } : Object.assign({}, item, { by: [by] }); seen[k] = o; out[key].push(o); };
+  for (const { role, v } of list) {
+    if (!v) continue; const by = role.lens && role.lens.name ? role.lens.name : 'Critic';
+    (v.overclaims || []).forEach(x => add('overclaims', x, by, 'claim'));
+    (v.missed_opportunities || []).forEach(x => add('missed_opportunities', x, by, 'title'));
+    (v.future_work || []).forEach(x => add('future_work', x, by, 'title'));
+    (v.questions_for_authors || []).forEach(x => add('questions_for_authors', x, by));
+    if (v.verdict) out.verdicts.push({ by, verdict: v.verdict, model: (run.status[role.id] || {}).model || role.model });
+  }
+  out.verdict = out.verdicts.length === 1 ? out.verdicts[0].verdict : null;
+  return out;
+}
+function mergeLibrarians(list) {
+  const sources = [], seen = {}, gaps = new Set();
+  for (const { role, v } of list) {
+    if (!v) continue;
+    (v.sources || []).forEach(x => { if (seen[x.id]) { seen[x.id].by++; return; } const o = Object.assign({}, x, { by: 1 }); seen[x.id] = o; sources.push(o); });
+    (v.gaps || []).forEach(g => gaps.add(g));
+  }
+  return { sources, gaps: [...gaps], n: list.filter(x => x.v).length };
+}
 
 async function runAll() {
   if (run.running) return;
   if (!state.res) return;
   const goal = ($('#ag-goal') || {}).value || '';
   const facts = buildFacts(goal.trim() || null);
-  Object.assign(run, { status: {}, out: {}, log: [], flags: [], running: true, ctl: new AbortController(), facts, prompts: {} });
-  ROLES.forEach(r => { if (r.id !== 'intake') run.status[r.id] = { st: 'waiting' }; });
+  const team = Object.assign({}, settings.team); if (!goal.trim()) team.personal = 0;
+  Object.assign(run, { status: {}, out: { drafts: {} }, log: [], flags: [], running: true, ctl: new AbortController(), facts, prompts: {}, team, inst: {} });
+  for (const rid of TEAM_ROLES) run.inst[rid] = Array.from({ length: team[rid] || 0 }, (_, k) => makeInstance(rid, k, team[rid], settings.diverse));
+  for (const rid of TEAM_ROLES) run.inst[rid].forEach(r => { run.status[r.id] = { st: 'waiting' }; });
+  ['supervisor', 'experts', 'proofreader'].forEach(id => { run.status[id] = { st: 'waiting' }; });
   if (!goal.trim()) run.status.personal = { st: 'skipped' };
   $('#ag-run').disabled = true; $('#ag-stop').disabled = false;
   renderAgentViews(); drawPipeline();
+  log('supervisor', `team of ${Object.values(run.inst).reduce((a, l) => a + l.length, 0) + 2} agents; about ${callsFor(team, !!goal.trim())} to ${callsFor(team, !!goal.trim()) + 1} model calls`);
   const sig = run.ctl.signal;
   const go = async (id, prompt, opts, asJSON) => {
     const role = roleById[id];
     run.prompts[id] = prompt;
     setStatus(id, 'thinking'); log(id, 'started' + (providerFor(role) ? ' on ' + (providerFor(role) === 'claude' ? 'your Claude account' : providerFor(role)) : ''));
     try {
-      const r = await callAgent(role, prompt, Object.assign({ signal: sig, onText: ({ text }) => { const pv = $('#ag-live-' + id); if (pv) pv.textContent = text.slice(-400); } }, opts || {}));
+      const r = await callAgent(role, prompt, Object.assign({ signal: sig, onText: ({ text }) => { const pv = document.getElementById('ag-live-' + id); if (pv) pv.textContent = text.slice(-400); } }, opts || {}));
       const val = asJSON ? parseJSON(r.text) : r.text;
-      setStatus(id, 'done', { model: r.modelApplied || (r.tierApplied ? r.tierApplied + ' tier' : r.model), seconds: r.seconds, fellBack: r.model && r.provider === 'claude' && !r.modelApplied });
+      setStatus(id, 'done', { model: r.modelApplied || (r.tierApplied ? r.tierApplied + ' tier' : r.model), seconds: r.seconds });
       log(id, `done in ${r.seconds.toFixed(1)} s` + (r.provider === 'claude' && r.model && !r.modelApplied ? ` (asked for ${r.model}; your plan answered on the ${r.tierApplied} tier)` : ''));
       return val;
     } catch (e) {
@@ -404,54 +488,66 @@ async function runAll() {
   };
   try {
     // Stage 1: plan
-    const plan = await go('supervisor', promptPlan(facts), {}, true) || { focus: '', questions: {}, experts: [{ persona: 'traffic operations engineer', why: '' }, { persona: 'statistician', why: '' }, { persona: 'optimal design mathematician', why: '' }], library_queries: [] };
+    const plan = await go('supervisor', promptPlan(facts, team.experts), {}, true) || { focus: '', questions: {}, experts: [{ persona: 'traffic operations engineer', why: '' }, { persona: 'statistician', why: '' }, { persona: 'optimal design mathematician', why: '' }], library_queries: [] };
+    if (Array.isArray(plan.experts)) plan.experts = plan.experts.slice(0, team.experts);
     run.out.plan = plan; renderAgentViews();
     setStatus('supervisor', 'waiting', { note: 'plan done' });
-    // Stage 2: analysts, personal and librarian, two at a time
-    const tasks = [
-      () => go('certificate', promptAnalyst(roleById.certificate, facts, plan)).then(v => { run.out.certificate = v; }),
-      () => go('forecast', facts.prospective ? promptAnalyst(roleById.forecast, facts, plan) : promptAnalyst(roleById.forecast, facts, plan) + '\n(The prospective certificate was turned off for this run; say so and describe what turning it on would test.)').then(v => { run.out.forecast = v; }),
-      () => go('data', promptAnalyst(roleById.data, facts, plan)).then(v => { run.out.data = v; }),
-      () => goal.trim() ? go('personal', promptPersonal(facts, plan)).then(v => { run.out.personal = v; }) : Promise.resolve(),
-      () => {
-        const toolsOK = providerFor(roleById.librarian) !== 'claude' || !claudeLimits || claudeLimits.tools !== false;
-        const tools = [
-          { name: 'search_library', description: 'Search the checked library of sources. Returns up to 8 {id, title, who, year} matches for a short query.', inputSchema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] }, execute: inp => { log('librarian', 'searched: ' + String(inp.query).slice(0, 60)); return searchLibrary(inp.query); } },
-          { name: 'get_source', description: 'Get one library source by id: title, authors, year, url and topic tags.', inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] }, execute: inp => { const s = libById[String(inp.id)]; if (!s) throw new Error('no such id'); return s; } }
-        ];
-        return go('librarian', promptLibrarian(facts, plan, !toolsOK), toolsOK ? { tools } : {}, true).then(v => {
-          if (v && Array.isArray(v.sources)) { const bad = v.sources.filter(s => !libById[s.id]); v.sources = v.sources.filter(s => libById[s.id]); if (bad.length) log('librarian', `removed ${bad.length} id(s) not in the library: ${bad.map(b => b.id).join(', ')}`); }
-          run.out.librarian = v;
-        });
-      }
-    ];
+    // Stage 2: every analyst instance, personal analysts and librarians, three at a time
+    const tasks = [];
+    for (const rid of ANALYST_IDS) {
+      run.out.drafts[rid] = run.inst[rid].map(r => ({ id: r.id, lens: r.lens.name, text: null }));
+      run.inst[rid].forEach((r, k) => tasks.push(() => {
+        let pr = rid === 'personal' ? promptPersonal(facts, plan, r) : promptAnalyst(r, facts, plan);
+        if (rid === 'forecast' && !facts.prospective) pr += '\n(The prospective certificate was turned off for this run; say so and describe what turning it on would test.)';
+        return go(r.id, pr).then(v => { run.out.drafts[rid][k].text = v; });
+      }));
+    }
+    const libOut = [];
+    const toolsOK = r => providerFor(r) !== 'claude' || !claudeLimits || claudeLimits.tools !== false;
+    run.inst.librarian.forEach(r => tasks.push(() => {
+      const tools = [
+        { name: 'search_library', description: 'Search the checked library of sources. Returns up to 8 {id, title, who, year} matches for a short query.', inputSchema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] }, execute: inp => { log(r.id, 'searched: ' + String(inp.query).slice(0, 60)); return searchLibrary(inp.query); } },
+        { name: 'get_source', description: 'Get one library source by id: title, authors, year, url and topic tags.', inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] }, execute: inp => { const x = libById[String(inp.id)]; if (!x) throw new Error('no such id'); return x; } }
+      ];
+      return go(r.id, promptLibrarian(facts, plan, !toolsOK(r), r), toolsOK(r) ? { tools } : {}, true).then(v => {
+        if (v && Array.isArray(v.sources)) { const bad = v.sources.filter(x => !libById[x.id]); v.sources = v.sources.filter(x => libById[x.id]); if (bad.length) log(r.id, `removed ${bad.length} id(s) not in the library: ${bad.map(b => b.id).join(', ')}`); }
+        libOut.push({ role: r, v });
+      });
+    }));
     let next = 0;
     const worker = async () => { while (next < tasks.length) { const k = next++; await tasks[k](); renderAgentViews(); } };
-    await Promise.all([worker(), worker()]);
-    // Proofreader on drafts
+    await Promise.all([worker(), worker(), worker()]);
+    run.out.librarian = libOut.some(x => x.v) ? mergeLibrarians(libOut) : null;
+    // Proofreader on every draft
     setStatus('proofreader', 'thinking');
     run.flags = [];
-    ['certificate', 'forecast', 'data', 'personal'].forEach(k => { if (run.out[k]) proofread(run.out[k], facts).forEach(fl => run.flags.push(Object.assign({ agent: roleById[k].name, id: k }, fl))); });
+    let nd = 0;
+    ANALYST_IDS.forEach(rid => draftsOf(rid).forEach(d => { if (d.text) { nd++; proofread(d.text, facts).forEach(fl => run.flags.push(Object.assign({ agent: roleById[d.id].name, id: d.id }, fl))); } }));
     setStatus('proofreader', run.flags.length ? 'flagged' : 'done', { note: run.flags.length + ' number(s) not found in the facts' });
-    log('proofreader', `checked ${['certificate', 'forecast', 'data', 'personal'].filter(k => run.out[k]).length} drafts; ${run.flags.length} unverified number(s)`);
+    log('proofreader', `checked ${nd} drafts; ${run.flags.length} unverified number(s)`);
     renderAgentViews();
-    // Stage 3: experts and critic
-    const libTxt = run.out.librarian ? run.out.librarian.sources.map(s => `${libById[s.id].title} (${s.use})`).join('; ') : 'none';
-    const [experts, critic] = await Promise.all([
-      go('experts', promptExperts(facts, plan, draftsText()), {}, true),
-      go('critic', promptCritic(facts, draftsText(), run.flags, libTxt), {}, true)
+    // Stage 3: experts and every critic, in parallel
+    const libTxt = run.out.librarian ? run.out.librarian.sources.map(x => `${libById[x.id].title} (${x.use})`).join('; ') : 'none';
+    const dt = draftsText();
+    const critOut = [];
+    const [experts] = await Promise.all([
+      go('experts', promptExperts(facts, plan, dt), {}, true),
+      ...run.inst.critic.map(r => go(r.id, promptCritic(facts, dt, run.flags, libTxt, r), {}, true).then(v => critOut.push({ role: r, v })))
     ]);
-    run.out.experts = experts; run.out.critic = critic; renderAgentViews();
+    run.out.experts = experts;
+    run.out.critic = critOut.some(x => x.v) ? mergeCritics(critOut) : null;
+    renderAgentViews();
     // Stage 4: final summary, proofread, one fix
-    let final = await go('supervisor', promptFinal(facts, draftsText(), critic), {}, true);
+    const critForSup = run.out.critic ? { overclaims: run.out.critic.overclaims, missed_opportunities: run.out.critic.missed_opportunities, verdicts: run.out.critic.verdicts } : {};
+    let final = await go('supervisor', promptFinal(facts, dt, critForSup), {}, true);
+    const sumText = F => [F.headline, F.summary, ...(F.highlights || []).map(h => h.title + ' ' + h.detail)].join('\n');
     if (final) {
-      const txt = [final.headline, final.summary, ...(final.highlights || []).map(h => h.title + ' ' + h.detail)].join('\n');
-      const fl = proofread(txt, facts);
+      const fl = proofread(sumText(final), facts);
       if (fl.length) {
         log('proofreader', `summary has ${fl.length} unverified number(s); sending it back to the supervisor once`);
-        const fixed = await go('supervisor', promptFinal(facts, draftsText(), critic, fl.map(x => `- ${x.number} in "${x.context}"`).join('\n')), {}, true);
+        const fixed = await go('supervisor', promptFinal(facts, dt, critForSup, fl.map(x => `- ${x.number} in "${x.context}"`).join('\n')), {}, true);
         if (fixed) final = fixed;
-        const fl2 = proofread([final.headline, final.summary, ...(final.highlights || []).map(h => h.title + ' ' + h.detail)].join('\n'), facts);
+        const fl2 = proofread(sumText(final), facts);
         final._flags = fl2;
         log('proofreader', fl2.length ? `${fl2.length} number(s) still unverified after the fix; they are marked on the page` : 'summary fixed: every number found in the facts');
       } else { final._flags = []; log('proofreader', 'summary: every number found in the facts'); }
@@ -460,7 +556,7 @@ async function runAll() {
     run.out.final = final;
   } catch (e) {
     log('supervisor', 'run stopped: ' + (e.message || e.code));
-    run.stopped = e.code === 'not_granted' ? 'You declined to let this page use Claude. Reload to be asked again.' : e.code === 'no_provider' ? e.message : e.code === 'rate_limited' ? 'Claude’s usage limit was reached. Try again later.' : e.code === 'cancelled' ? 'Stopped.' : (e.message || 'Stopped.');
+    run.stopped = e.code === 'not_granted' ? 'You declined to let this page use Claude. Reload to be asked again.' : e.code === 'no_provider' ? e.message : e.code === 'rate_limited' ? 'Claude’s usage limit was reached. Try again later, or use a smaller team.' : e.code === 'cancelled' ? 'Stopped.' : (e.message || 'Stopped.');
   } finally {
     run.running = false; run.finishedAt = new Date();
     $('#ag-run').disabled = false; $('#ag-stop').disabled = true;
@@ -491,7 +587,8 @@ function md(text, flags) {
   close(); return html;
 }
 const flagsFor = id => run.flags.filter(f => f.id === id);
-const modelChip = id => { const st = run.status[id] || {}; const r = roleById[id]; return `<span class="mchip">${esc(st.model || (r.model ? r.model.replace('claude-', '') : 'script'))}</span>`; };
+const modelChip = id => { const st = run.status[id] || {}; const r = roleById[id]; return `<span class="mchip">${esc(String(st.model || (r.model ? r.model : 'script')).replace('claude-', ''))}</span>`; };
+const byChips = by => (by || []).map(b => `<span class="pill">${esc(b)}</span>`).join(' ');
 const waitingNote = id => { const st = run.status[id]; if (!st) return ''; if (st.st === 'thinking') return `<div class="hint">${esc(roleById[id].name)} is thinking…</div><pre class="live" id="ag-live-${id}"></pre>`; if (st.st === 'failed') return `<div class="note bad">${esc(roleById[id].name)} failed: ${esc(st.error || '')}</div>`; if (st.st === 'waiting') return `<div class="hint">${esc(roleById[id].name)} is waiting for earlier agents.</div>`; return ''; };
 const invite = what => `<div class="ag-invite"><p>${what}</p><button type="button" class="primary small" data-goto="agents">Set up and run the agents</button></div>`;
 
@@ -511,10 +608,18 @@ function renderAgentViews() {
   } else h = run.running ? `<div class="hint">The supervisor writes this page last, after the analysts and the critic.</div>${o.plan ? `<p class="ag-headline">${esc(o.plan.focus || '')}</p><div class="hint">That is the supervisor’s plan; the final summary replaces it.</div>` : ''}` : `<div class="note warn">${esc(run.stopped || 'The run ended before the summary was written.')}</div>`;
   $('#view-highlights').innerHTML = h;
   // Analysis
-  let a = !ran ? invite('Three analysts each take one part of the results (the certificate, the forecasts, the data and geometry). A personal analyst answers your own question.') : '';
+  let a = !ran ? invite('Analysts each take one part of the results (the certificate, the forecasts, the data and geometry), and a personal analyst answers your own question. With a bigger team, each part gets several analysts with different angles and models.') : '';
   if (ran) for (const k of ['personal', 'certificate', 'forecast', 'data']) {
-    if (k === 'personal' && !o.personal && (run.status.personal || {}).st === 'skipped') { a += `<section class="ag-card"><header><h3>For your goal</h3></header><div class="hint">Add a goal on the Agents tab and run again to get a personal answer.</div></section>`; continue; }
-    a += `<section class="ag-card"><header><h3>${k === 'personal' ? 'For your goal' : esc(roleById[k].name)}</h3>${modelChip(k)}</header>${o[k] ? md(o[k], flagsFor(k)) + (flagsFor(k).length ? `<div class="hint"><mark class="unverified">Marked</mark>: ${flagsFor(k).length} number(s) the proofreader could not find in the facts sheet.</div>` : '<div class="hint">Proofreader: every number found in the facts sheet.</div>') : waitingNote(k)}</section>`;
+    const ds = draftsOf(k);
+    const title = k === 'personal' ? 'For your goal' : roleById[k].name;
+    if (k === 'personal' && !ds.length) { a += `<section class="ag-card"><header><h3>For your goal</h3></header><div class="hint">Add a goal on the Agents tab and run again to get a personal answer.</div></section>`; continue; }
+    if (!ds.length) continue;
+    a += `<section class="ag-group"><h3 class="ag-gtitle">${esc(title)}${ds.length > 1 ? ` <span class="pill">${ds.length} agents</span>` : ''}</h3><div class="${ds.length > 1 ? 'ag-multi' : ''}">`;
+    for (const d of ds) {
+      const fl = flagsFor(d.id);
+      a += `<section class="ag-card"><header>${ds.length > 1 ? `<h4 class="lens">${esc(d.lens)}</h4>` : '<span></span>'}${modelChip(d.id)}</header>${d.text ? md(d.text, fl) + (fl.length ? `<div class="hint"><mark class="unverified">Marked</mark>: ${fl.length} number(s) the proofreader could not find in the facts sheet.</div>` : '<div class="hint">Proofreader: every number found in the facts sheet.</div>') : waitingNote(d.id)}</section>`;
+    }
+    a += `</div></section>`;
   }
   $('#view-analysis').innerHTML = a;
   // Expert commentary
@@ -525,22 +630,22 @@ function renderAgentViews() {
   // Sources
   let so = !ran ? invite('The librarian searches a checked library of sources with page tools and explains why each one matters here. It cannot add references that are not in the library.') : '';
   if (o.librarian) {
-    so += `<div class="tablewrap"><table class="t"><tr><th>Source</th><th>Why it matters here</th></tr>${o.librarian.sources.map(s => { const L = libById[s.id]; return `<tr><td>${L.url ? `<a href="${esc(L.url)}">${esc(L.title)}</a>` : esc(L.title)}<div class="hint">${esc(L.who)}, ${L.year}</div></td><td>${esc(s.use || '')}</td></tr>`; }).join('')}</table></div>`;
+    so += `<div class="tablewrap"><table class="t"><tr><th>Source</th><th>Why it matters here</th></tr>${o.librarian.sources.map(s => { const L = libById[s.id]; return `<tr><td>${L.url ? `<a href="${esc(L.url)}">${esc(L.title)}</a>` : esc(L.title)}<div class="hint">${esc(L.who)}, ${L.year}${o.librarian.n > 1 && s.by > 1 ? ` · picked by ${s.by} librarians` : ''}</div></td><td>${esc(s.use || '')}</td></tr>`; }).join('')}</table></div>`;
     if ((o.librarian.gaps || []).length) so += `<h4>Gaps: topics with no source in the library</h4><ul>${o.librarian.gaps.map(g => `<li>${esc(g)}</li>`).join('')}</ul>`;
-    so += `<div class="hint">Picked by the librarian ${modelChip('librarian')} from ${LIBRARY.length} checked sources. Ids outside the library are removed by the page.</div>`;
-  } else if (ran) so += waitingNote('librarian');
+    so += `<div class="hint">Picked by ${o.librarian.n > 1 ? o.librarian.n + ' librarians' : 'the librarian'} from ${LIBRARY.length} checked sources. Ids outside the library are removed by the page.</div>`;
+  } else if (ran) so += (run.inst.librarian || []).map(r => waitingNote(r.id)).join('');
   $('#view-sources').innerHTML = so;
   // Future work
   let fw = !ran ? invite('The critic runs on the most capable model, thinking hard. It looks for overclaims, missed opportunities and future work.') : '';
   if (o.critic) {
     const C = o.critic;
-    if (C.verdict) fw += `<p class="ag-headline">${esc(C.verdict)}</p>`;
-    fw += `<div class="twocol"><div><h4>Missed opportunities in this analysis</h4>${(C.missed_opportunities || []).map(m => `<div class="ag-item"><div class="t">${esc(m.title)} <span class="pill">${esc(m.effort || '')}</span></div><div>${esc(m.why || '')}</div><div class="hint">How: ${esc(m.how || '')}</div></div>`).join('') || '<div class="hint">None listed.</div>'}</div>
-      <div><h4>Future work</h4>${(C.future_work || []).map(m => `<div class="ag-item"><div class="t">${esc(m.title)} <span class="pill">${esc(m.effort || '')}</span></div><div>${esc(m.what_it_would_show || '')}</div></div>`).join('') || '<div class="hint">None listed.</div>'}</div></div>`;
-    if ((C.overclaims || []).length) fw += `<h4>Overclaims the critic caught</h4><div class="tablewrap"><table class="t"><tr><th>Claim</th><th>Where</th><th>Why</th><th>Better wording</th></tr>${C.overclaims.map(c => `<tr><td>${esc(c.claim)}</td><td>${esc(c.where || '')}</td><td>${esc(c.why || '')}</td><td>${esc(c.fix || '')}</td></tr>`).join('')}</table></div>`;
-    if ((C.questions_for_authors || []).length) fw += `<h4>Questions to answer before publishing</h4><ul>${C.questions_for_authors.map(q => `<li>${esc(q)}</li>`).join('')}</ul>`;
-    fw += `<div class="hint">Written by the critic ${modelChip('critic')}.</div>`;
-  } else if (ran) fw += waitingNote('critic');
+    if (C.verdicts.length === 1) fw += `<p class="ag-headline">${esc(C.verdicts[0].verdict)}</p>`; else if (C.verdicts.length) fw += `<div class="verdicts">${C.verdicts.map(v => `<div class="vd"><div class="k">${esc(v.by)} critic · ${esc(String(v.model).replace('claude-', ''))}</div><p>${esc(v.verdict)}</p></div>`).join('')}</div>`;
+    fw += `<div class="twocol"><div><h4>Missed opportunities in this analysis</h4>${(C.missed_opportunities || []).map(m => `<div class="ag-item"><div class="t">${esc(m.title)} <span class="pill">${esc(m.effort || '')}</span> ${C.verdicts.length > 1 ? byChips(m.by) : ''}</div><div>${esc(m.why || '')}</div><div class="hint">How: ${esc(m.how || '')}</div></div>`).join('') || '<div class="hint">None listed.</div>'}</div>
+      <div><h4>Future work</h4>${(C.future_work || []).map(m => `<div class="ag-item"><div class="t">${esc(m.title)} <span class="pill">${esc(m.effort || '')}</span> ${C.verdicts.length > 1 ? byChips(m.by) : ''}</div><div>${esc(m.what_it_would_show || '')}</div></div>`).join('') || '<div class="hint">None listed.</div>'}</div></div>`;
+    if ((C.overclaims || []).length) fw += `<h4>Overclaims the critic caught</h4><div class="tablewrap"><table class="t"><tr><th>Claim</th><th>Where</th><th>Why</th><th>Better wording</th></tr>${C.overclaims.map(c => `<tr><td>${esc(c.claim)}${C.verdicts.length > 1 ? '<div>' + byChips(c.by) + '</div>' : ''}</td><td>${esc(c.where || '')}</td><td>${esc(c.why || '')}</td><td>${esc(c.fix || '')}</td></tr>`).join('')}</table></div>`;
+    if ((C.questions_for_authors || []).length) fw += `<h4>Questions to answer before publishing</h4><ul>${C.questions_for_authors.map(q => `<li>${esc(q.text)}</li>`).join('')}</ul>`;
+    fw += `<div class="hint">${C.verdicts.length > 1 ? `Merged from ${C.verdicts.length} critics with different angles; items several critics raised are listed once with each name.` : 'Written by the critic.'}</div>`;
+  } else if (ran) fw += (run.inst.critic || []).map(r => waitingNote(r.id)).join('');
   $('#view-future').innerHTML = fw;
   // Agents tab: log, prompts
   const lg = $('#ag-log'); if (lg) lg.innerHTML = renderLog();
@@ -555,10 +660,28 @@ function renderLog() { return run.log.length ? run.log.map(l => `<div><span clas
 function drawPipeline() {
   const el = $('#ag-pipe'); if (!el) return;
   const col = st => ({ thinking: '#c08512', done: '#1f7a4a', flagged: '#a8452e', failed: '#a8452e', stopped: '#66796a', skipped: '#cfdfc9' }[st] || '#a9c3a0');
-  const node = (id, x, y, w) => { const r = roleById[id], st = (run.status[id] || {}).st || 'idle', s = run.status[id] || {}; return `<g><rect x="${x}" y="${y}" width="${w}" height="58" rx="6" fill="#fff" stroke="${col(st)}" stroke-width="${st === 'thinking' ? 2.5 : 1.4}"/><circle cx="${x + 14}" cy="${y + 16}" r="5" fill="${col(st)}"/><text x="${x + 26}" y="${y + 20}" class="pn">${esc(r.name)}</text><text x="${x + 12}" y="${y + 38}" class="pm">${esc(s.model || (r.model ? r.model.replace('claude-', '') : 'script'))}</text><text x="${x + 12}" y="${y + 52}" class="ps">${esc(st === 'idle' ? '' : st + (s.seconds ? ' · ' + s.seconds.toFixed(0) + ' s' : ''))}</text></g>`; };
+  // A role with several copies is drawn as one box with a stack behind it and a count.
+  const agg = id => {
+    const ids = (run.inst && run.inst[id] && run.inst[id].length) ? run.inst[id].map(r => r.id) : [id];
+    const sts = ids.map(i => (run.status[i] || {}));
+    const has = k => sts.some(x => x.st === k);
+    const st = sts.every(x => !x.st) ? (run.status[id] || {}).st || 'idle' : has('thinking') ? 'thinking' : has('waiting') ? 'waiting' : sts.every(x => x.st === 'failed') ? 'failed' : has('failed') ? 'flagged' : (run.status[id] || {}).st === 'skipped' ? 'skipped' : 'done';
+    const nDone = sts.filter(x => x.st === 'done').length;
+    const models = [...new Set(ids.map(i => String((run.status[i] || {}).model || (roleById[i] && roleById[i].model) || 'script').replace('claude-', '')))];
+    const secs = Math.max(0, ...sts.map(x => x.seconds || 0));
+    return { n: ids.length, st, nDone, models, secs };
+  };
+  const planned = id => run.inst && run.inst[id] ? run.inst[id].length : (TEAM_ROLES.includes(id) ? settings.team[id] : id === 'experts' ? settings.team.experts : 1);
+  const node = (id, x, y, w) => {
+    const r = roleById[id], a = agg(id), n = Math.max(a.n, planned(id)), st = a.st;
+    const stack = n > 1 && TEAM_ROLES.includes(id) ? `<rect x="${x + 6}" y="${y - 5}" width="${w}" height="58" rx="6" fill="#f3f7f0" stroke="#bcd0b5"/>` + (n > 2 ? `<rect x="${x + 3}" y="${y - 2.5}" width="${w}" height="58" rx="6" fill="#f7faf5" stroke="#bcd0b5"/>` : '') : '';
+    const count = n > 1 ? `<text x="${x + w - 10}" y="${y + 20}" class="pc" text-anchor="end">×${n}${id === 'experts' ? ' voices' : ''}</text>` : '';
+    const stTxt = st === 'idle' ? '' : (a.n > 1 && st !== 'done' ? `${a.nDone}/${a.n} done` : st) + (a.secs ? ' · ' + a.secs.toFixed(0) + ' s' : '');
+    return `<g>${stack}<rect x="${x}" y="${y}" width="${w}" height="58" rx="6" fill="#fff" stroke="${col(st)}" stroke-width="${st === 'thinking' ? 2.5 : 1.4}"/><circle cx="${x + 14}" cy="${y + 16}" r="5" fill="${col(st)}"/><text x="${x + 26}" y="${y + 20}" class="pn">${esc(r.name)}</text>${count}<text x="${x + 12}" y="${y + 38}" class="pm">${esc(a.models.join(' + '))}</text><text x="${x + 12}" y="${y + 52}" class="ps">${esc(stTxt)}</text></g>`;
+  };
   const W = 900;
-  el.innerHTML = `<svg viewBox="0 0 ${W} 372" role="img" aria-label="Agent pipeline">
-    <style>.pn{font:600 12px var(--sans);fill:#1c2e21}.pm{font:11px var(--mono);fill:#405645}.ps{font:11px var(--sans);fill:#66796a}.st{font:600 10.5px var(--mono);fill:#66796a;letter-spacing:.08em}</style>
+  el.innerHTML = `<svg viewBox="0 -6 ${W} 378" role="img" aria-label="Agent pipeline">
+    <style>.pn{font:600 12px var(--sans);fill:#1c2e21}.pm{font:11px var(--mono);fill:#405645}.ps{font:11px var(--sans);fill:#66796a}.st{font:600 10.5px var(--mono);fill:#66796a;letter-spacing:.08em}.pc{font:600 12px var(--mono);fill:#2e5b3c}</style>
     <defs><marker id="pa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#7f9483"/></marker></defs>
     <text x="10" y="16" class="st">1 · ENGINE</text><text x="190" y="16" class="st">2 · ANALYZE</text><text x="440" y="16" class="st">3 · CHALLENGE</text><text x="690" y="16" class="st">4 · WRITE</text>
     <g><rect x="10" y="28" width="160" height="120" rx="6" fill="#ebf2e7" stroke="#a9c3a0"/><text x="22" y="50" class="pn">Certificate engine</text><text x="22" y="68" class="ps">numbers by code, not AI</text><text x="22" y="86" class="ps">→ facts sheet</text><text x="22" y="104" class="pm">${state.res ? state.res.recs.length.toLocaleString() + ' transitions' : ''}</text></g>
@@ -593,9 +716,14 @@ function renderAgentsPanel() {
   const el = $('#view-agents'); if (!el) return;
   const mode = window.__agentMock ? 'Test mode (mock agents)' : claudeSample ? 'Your Claude account (this page asks before the first call)' : (settings.anthropicKey || settings.openaiKey) ? 'Your API key' : 'Not connected';
   el.innerHTML = `<header class="ag-head"><h2>The agent team</h2><span class="aside">${esc(mode)}</span></header>
-  <p class="lead">Each agent gets a written brief and the facts sheet, never your raw data. The engine computes every number; agents interpret. A script checks every number they write, the critic argues against the drafts, and the supervisor fixes what is flagged once. A full run makes about ten model calls${claudeSample ? ' on your own Claude usage' : ''} and takes two to five minutes.</p>
+  <p class="lead">Each agent gets a written brief and the facts sheet, never your raw data. The engine computes every number; agents interpret. A script checks every number they write, the critic argues against the drafts, and the supervisor fixes what is flagged once. You choose how big the team is: extra agents on a role each take a different angle and, if you like, a different model.</p>
   <div class="grid2" style="max-width:900px"><label class="fld"><span>Your goal (optional): what do you want to know or decide?</span><textarea id="ag-goal" rows="3" placeholder="e.g. I can move two mobile counters each hour. How often would I need to move them, and how far?"></textarea></label>
   <div class="fld"><span>&nbsp;</span><div class="row"><button type="button" class="primary small" id="ag-run">Run the agents</button><button type="button" id="ag-stop" disabled>Stop</button><button type="button" id="ag-export" disabled>Save report (Markdown)</button></div><div class="hint" id="ag-msg"></div></div></div>
+  <div class="teambox"><div class="row" style="align-items:flex-end;gap:14px;flex-wrap:wrap">
+    <label class="fld" style="min-width:300px"><span>Team size</span><select id="ag-preset">${Object.entries(PRESETS).map(([k, v]) => `<option value="${k}"${settings.preset === k ? ' selected' : ''}>${esc(v.label)}</option>`).join('')}<option value="custom"${settings.preset === 'custom' ? ' selected' : ''}>Custom</option></select></label>
+    ${[['certificate', 'Certificate'], ['forecast', 'Forecast'], ['data', 'Data & geometry'], ['personal', 'Personal'], ['librarian', 'Librarians'], ['experts', 'Expert voices'], ['critic', 'Critics']].map(([k, l]) => `<label class="fld num"><span>${l}</span><input type="number" min="${k === 'experts' ? 2 : 1}" max="${TEAM_MAX[k]}" value="${settings.team[k]}" data-team="${k}"></label>`).join('')}
+    <label class="chk"><input type="checkbox" id="ag-diverse"${settings.diverse ? ' checked' : ''}> extra copies use different models</label></div>
+    <div class="hint" id="ag-est"></div></div>
   <div class="chart" id="ag-pipe" style="margin:10px 0"></div>
   <details class="more"><summary>Models and providers</summary>
     <div class="tablewrap"><table class="t" id="ag-models"><tr><th>Agent</th><th>Job</th><th>Provider</th><th>Model</th><th>Why this model</th></tr>
@@ -607,6 +735,17 @@ function renderAgentsPanel() {
   <details class="more"><summary>What the agents see (facts sheet)</summary><pre class="code" id="ag-facts"></pre></details>
   <details class="more"><summary>Prompts sent in the last run</summary><div id="ag-prompts"></div></details>
   <h4>Log</h4><div id="ag-log" class="ag-log"></div>`;
+  const est = () => {
+    const goal = !!(($('#ag-goal') || {}).value || '').trim(), n = callsFor(settings.team, goal);
+    const pools = settings.diverse ? ' Extra analysts rotate through Sonnet, Opus and Haiku; extra critics through Fable, Opus and Sonnet; extra librarians use Sonnet.' : ' Every copy uses its role’s model.';
+    $('#ag-est').textContent = `About ${n} to ${n + 1} model calls per run (${n <= 12 ? 'a few minutes' : n <= 25 ? 'roughly five to ten minutes' : 'ten minutes or more'}${claudeSample ? ', on your own Claude usage' : ''}). Copies run three at a time.` + pools;
+    drawPipeline();
+  };
+  $('#ag-preset').onchange = e => { settings.preset = e.target.value; if (PRESETS[settings.preset]) { settings.team = Object.assign({}, PRESETS[settings.preset].team); $$('[data-team]').forEach(i => { i.value = settings.team[i.dataset.team]; }); } est(); };
+  $$('[data-team]').forEach(i => i.addEventListener('change', e => { const k = e.target.dataset.team, v = Math.max(+e.target.min, Math.min(TEAM_MAX[k], Math.round(+e.target.value || 1))); e.target.value = v; settings.team[k] = v; settings.preset = 'custom'; $('#ag-preset').value = 'custom'; est(); }));
+  $('#ag-diverse').onchange = e => { settings.diverse = e.target.checked; est(); };
+  $('#ag-goal').addEventListener('input', est);
+  est();
   $('#ag-run').onclick = runAll;
   $('#ag-stop').onclick = () => run.ctl && run.ctl.abort();
   $('#ag-export').onclick = exportReport;
@@ -622,11 +761,11 @@ function exportReport() {
   const o = run.out; const L = [];
   L.push(`# Agent report: ${run.facts.dataset.name}`, '', `Generated ${new Date().toISOString()} by the movement-certificate tool. Numbers come from the engine; text from the agents listed at the end.`, '');
   if (o.final) { L.push('## Highlights & summary', '', `**${o.final.headline}**`, '', o.final.summary || '', ''); (o.final.highlights || []).forEach(h => L.push(`- **${h.title}** (${h.kind}): ${h.detail}`)); L.push(''); if ((o.final.caveats || []).length) { L.push('Caveats:', ...o.final.caveats.map(c => '- ' + c), ''); } }
-  for (const k of ['personal', 'certificate', 'forecast', 'data']) if (o[k]) L.push(`## ${k === 'personal' ? 'For your goal' : roleById[k].name}`, '', o[k], '');
+  for (const k of ['personal', 'certificate', 'forecast', 'data']) draftsOf(k).filter(d => d.text).forEach(d => L.push(`## ${k === 'personal' ? 'For your goal' : roleById[k].name}${d.lens ? ' (' + d.lens + ')' : ''}`, '', `_${(run.status[d.id] || {}).model || roleById[d.id].model}_`, '', d.text, ''));
   if (o.experts && o.experts.panel) { L.push('## Expert commentary (simulated)', ''); o.experts.panel.forEach(p => L.push(`### ${p.persona}`, '', p.comment, '', `Agrees with: ${p.agrees_with}`, `Disagrees with: ${p.disagrees_with}`, '')); }
   if (o.librarian) { L.push('## Sources', ''); o.librarian.sources.forEach(s => { const x = libById[s.id]; L.push(`- ${x.title} (${x.who}, ${x.year})${x.url ? ' ' + x.url : ''}: ${s.use}`); }); L.push(''); }
-  if (o.critic) { L.push('## Future work & missed opportunities', '', o.critic.verdict || '', ''); (o.critic.missed_opportunities || []).forEach(m => L.push(`- Missed: **${m.title}** (${m.effort}): ${m.why} How: ${m.how}`)); (o.critic.future_work || []).forEach(m => L.push(`- Future: **${m.title}** (${m.effort}): ${m.what_it_would_show}`)); (o.critic.overclaims || []).forEach(c => L.push(`- Overclaim: "${c.claim}" (${c.where}). ${c.why} Better: ${c.fix}`)); L.push(''); }
-  L.push('## Agents and models', ''); ROLES.forEach(r => { const s = run.status[r.id]; if (s) L.push(`- ${r.name}: ${s.model || r.model || 'script'}, ${s.st}${s.seconds ? ', ' + s.seconds.toFixed(1) + ' s' : ''}`); });
+  if (o.critic) { L.push('## Future work & missed opportunities', ''); (o.critic.verdicts || []).forEach(v => L.push(`> ${v.by} critic (${v.model}): ${v.verdict}`, ''));  (o.critic.missed_opportunities || []).forEach(m => L.push(`- Missed: **${m.title}** (${m.effort}): ${m.why} How: ${m.how}`)); (o.critic.future_work || []).forEach(m => L.push(`- Future: **${m.title}** (${m.effort}): ${m.what_it_would_show}`)); (o.critic.overclaims || []).forEach(c => L.push(`- Overclaim: "${c.claim}" (${c.where}). ${c.why} Better: ${c.fix}`)); (o.critic.questions_for_authors || []).forEach(q => L.push(`- Question: ${q.text}`)); L.push(''); }
+  L.push('## Agents and models', ''); Object.keys(run.status).forEach(id => { const s = run.status[id], r = roleById[id]; if (r && s.st) L.push(`- ${r.name}: ${s.model || r.model || 'script'}, ${s.st}${s.seconds ? ', ' + s.seconds.toFixed(1) + ' s' : ''}`); });
   L.push('', `Proofreader: ${run.flags.length} unverified number(s) in the drafts.`);
   A.saveBlob('agent_report.md', new Blob([L.join('\n')], { type: 'text/markdown' }), $('#ag-msg'));
 }

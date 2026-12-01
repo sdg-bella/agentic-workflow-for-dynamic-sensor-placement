@@ -26,6 +26,8 @@ Agents are part of the tool itself:
 | Critic | Claude Fable 5.2, high effort | Finds overclaims, missed opportunities and future work (*Future work* tab). |
 | Proofreader | none (script) | Checks every number against the facts sheet the engine produced. |
 
+On the *Agents* tab the user can set how big the team is: from one agent per role up to five per analyst slice, five critics, three librarians and six expert voices. Each extra agent takes a different angle (skeptic, practitioner, theorist, and so on) and, by default, a different model. Every draft is proofread, and critics' and librarians' lists are merged.
+
 The agents never see raw data. They see only a facts sheet of computed results, and the *Agents* tab shows every prompt.
 
 Where the agents run:

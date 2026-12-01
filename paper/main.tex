@@ -118,7 +118,7 @@ Agents differ in role and in model. Routine reading runs on a fast model, synthe
 \item \textit{A usable movement certificate.} The engine runs the theorems of \cite{yin2026movement,yin2026prospective} on real data formats in the browser, checks their hypotheses transition by transition, and is validated against an independent implementation (Sections~\ref{sec:math}, \ref{sec:tool}, \ref{sec:validation}). The certificate is informative on 57--68\% of transitions of our test series (Section~\ref{sec:cases}).
 \item \textit{An agent team inside a scientific tool} (Section~\ref{sec:agents}).
 \begin{itemize}[leftmargin=*,itemsep=0pt]
-\item It has eight model-based roles on four models and a deterministic proofreader.
+\item It has eight model-based roles on four models and a deterministic proofreader. The user sets how many agents fill each role, from one to five.
 \item Its outputs fill tabs for highlights, analysis, expert commentary, sources, and future work and missed opportunities.
 \item Its safeguards are tested end to end (Section~\ref{sec:validation}).
 \end{itemize}
@@ -301,15 +301,15 @@ Agent & Model (tier) & Job and reason for the model \\
 \midrule
 Intake & Haiku 5.5 (quick) & suggest settings from the file profile; routine reading \\
 Supervisor & Opus 5.5 (complex) & plan, assign questions, choose experts, write the summary; careful synthesis \\
-Three analysts & Sonnet 5.5 & certificate; forecasts and calibration; data and geometry \\
-Personal & Sonnet 5.5 & answer the user's stated goal \\
-Librarian & Haiku 5.5 + tools & search the curated library; fast retrieval \\
-Expert panel & Opus 5.5 & three simulated domain voices chosen per dataset \\
-Critic & Fable 5.2, high effort & overclaims, missed opportunities, future work, questions for authors \\
+Three analysts$^\dagger$ & Sonnet 5.5 & certificate; forecasts and calibration; data and geometry \\
+Personal$^\dagger$ & Sonnet 5.5 & answer the user's stated goal \\
+Librarian$^\dagger$ & Haiku 5.5 + tools & search the curated library; fast retrieval \\
+Expert panel & Opus 5.5 & two to six simulated domain voices chosen per dataset \\
+Critic$^\dagger$ & Fable 5.2, high effort & overclaims, missed opportunities, future work, questions for authors \\
 Proofreader & none (script) & every number against the facts sheet \\
 \bottomrule
 \end{tabular}
-\caption{Agents. Any role can be reassigned to another model or provider in the interface.}
+\caption{Agents and their default models. Roles marked $^\dagger$ can be filled by a team of several agents (Section~\ref{sec:agents}, \emph{Teams per role}). Any role can be reassigned to another model or provider in the interface.}
 \label{tab:agents}
 \end{table}
 
@@ -344,7 +344,15 @@ Percentages are precomputed, because agents are told not to compute new figures.
 \item The expert panel and the critic read all the drafts together with the proofreader's flags and the librarian's picks.
 \item The supervisor writes the summary as JSON: a headline, a summary, four to six highlights each labelled \emph{guarantee}, \emph{observation} or \emph{caveat}, caveats, and next steps. It is told not to repeat what the critic marked as overclaims.
 \end{enumerate}
-A full run makes about ten model calls.
+A full run makes about ten model calls with one agent per role.
+
+\paragraph{Teams per role.} Each analyst slice, the personal analyst, the librarian and the critic can be filled by several agents. Presets range from one per role (9--10 calls) to five per slice with five critics (29--30 calls).
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+\item \textit{Angles.} Each extra agent receives a written angle. Analysts take the roles of skeptic, practitioner, theorist or explainer. Critics focus on methods, theory, the domain, reproducibility, or the strongest case against the drafts. Librarians favour methods or domain sources.
+\item \textit{Models.} By default extra copies also rotate through other models: analysts through Sonnet, Opus and Haiku, critics through Fable, Opus and Sonnet, librarians through Haiku and Sonnet. The user can switch this off so that every copy uses its role's model.
+\item \textit{Merging.} Every analyst's draft is shown and proofread separately. Critics' lists are merged, and an item raised by several critics appears once with each critic's name. Librarians' picks are merged in the same way. The supervisor reads everything.
+\end{itemize}
+The motivation is diversity of view, as in multi-agent debate \cite{du2024debate}. Whether larger or more mixed teams actually write better is a question for the evaluation (Section~\ref{sec:protocol}).
 
 \paragraph{The proofreader.} The proofreader is a script. It extracts every number from the facts sheet, including numbers inside strings. It then scans each draft for numbers, skipping:
 \begin{itemize}[leftmargin=*,itemsep=1pt]
@@ -409,6 +417,7 @@ Prospective runs, issued certificates & 2{,}682 issued (5 forecasters, 2 buffers
 \item \textit{An invented reference.} The librarian's reply contains an identifier outside the library. The page removed it and logged the removal.
 \item \textit{Intake.} The intake agent's suggestions were applied to the settings.
 \item \textit{Coverage of the run.} All eleven expected calls ran, the plan, two summary attempts and the intake included. Every tab rendered in both the multi-file and single-file builds.
+\item \textit{A larger team.} With three agents per analyst slice, two personal analysts, two librarians and three critics, the run made the expected twenty calls. Each of the eleven drafts was shown and proofread on its own. The critics' identical suggestions were merged into one item listing all three critics.
 \end{itemize}
 Running this test exposed one defect in the tool itself. Data presets were reapplied on every refresh, which overwrote settings the user had changed. It is fixed.
 
@@ -438,6 +447,7 @@ Raters are the authors and two domain experts (traffic engineering, statistics).
 \paragraph{Ablations.}
 \begin{itemize}[leftmargin=*,itemsep=1pt]
 \item one model for all roles, against the mixed assignment of Table~\ref{tab:agents};
+\item one agent per role against three per slice, with and without rotating models;
 \item without the critic;
 \item without the proofreader's fix step;
 \item the critic on the same model as the writers.
@@ -451,6 +461,7 @@ Raters are the authors and two domain experts (traffic engineering, statistics).
 Configuration & flags/100 & mislabelled & useful critiques \\
 \midrule
 Mixed models & \textcolor{red}{TODO} & & \\
+Three per slice & \textcolor{red}{TODO} & & \\
 Single model & \textcolor{red}{TODO} & & \\
 No critic & \textcolor{red}{TODO} & & --- \\
 No proofreader fix & \textcolor{red}{TODO} & & \\

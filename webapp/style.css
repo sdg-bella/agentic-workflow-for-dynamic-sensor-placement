@@ -234,3 +234,17 @@ mark.unverified { background: #f6dfc8; color: inherit; border-bottom: 1px dashed
 .ag-log { font-size: 12.5px; max-height: 220px; overflow: auto; background: #fff; border: 1px solid var(--line-soft); padding: 6px 10px; line-height: 1.7; }
 pre.live { font: 11.5px/1.45 var(--mono); color: var(--ink-3); white-space: pre-wrap; max-height: 120px; overflow: hidden; background: var(--paper-2); padding: 6px 8px; }
 #ag-pipe svg { max-width: 940px; }
+
+.teambox { background: var(--paper-2); border: 1px solid var(--line-soft); padding: 10px 14px; margin: 10px 0 4px; max-width: 940px; }
+.teambox .fld.num input { width: 70px; }
+.teambox .fld.num { min-width: 0; }
+.teambox .chk { font-size: 13px; color: var(--ink-2); display: flex; gap: 6px; align-items: center; padding-bottom: 8px; }
+.ag-group { margin-bottom: 18px; }
+.ag-gtitle { font-size: 19px; margin: 6px 0 8px; }
+.ag-multi { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 12px; }
+.ag-multi .ag-card { margin: 0; max-width: none; }
+.ag-card h4.lens { font: 600 12px var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--ink-2); margin: 0; }
+.verdicts { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; margin-bottom: 12px; }
+.vd { background: #fff; border-left: 3px solid var(--s3); padding: 8px 12px; }
+.vd .k { font: 600 10.5px var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--ink-3); }
+.vd p { font-family: var(--serif); font-size: 15.5px; margin: 4px 0 0; }
