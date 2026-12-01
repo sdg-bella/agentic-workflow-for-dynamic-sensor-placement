@@ -1,0 +1,17 @@
+@font-face{font-family:Fraunces;src:url(node_modules/@fontsource/fraunces/files/fraunces-latin-400-normal.woff2);font-weight:400}
+@font-face{font-family:Fraunces;src:url(node_modules/@fontsource/fraunces/files/fraunces-latin-600-normal.woff2);font-weight:600}
+@font-face{font-family:Fraunces;src:url(node_modules/@fontsource/fraunces/files/fraunces-latin-400-italic.woff2);font-style:italic}
+@font-face{font-family:Plex;src:url(node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-400-normal.woff2);font-weight:400}
+@font-face{font-family:Plex;src:url(node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-500-normal.woff2);font-weight:500}
+@font-face{font-family:Plex;src:url(node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-600-normal.woff2);font-weight:600}
+@font-face{font-family:PlexMono;src:url(node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-400-normal.woff2)}
+:root{--paper:#f7f4ec;--sage:#c5dbbe;--sage2:#e3ecdc;--ink:#1d3325;--ink2:#47604f;--ink3:#7b8f7f;--rust:#b4532f;--gold:#c69524;--line:#b9c9b2}
+*{box-sizing:border-box;margin:0}
+html,body{width:1920px;height:1080px}
+body{background:var(--paper);color:var(--ink);font-family:Plex;overflow:hidden;position:relative}
+.frame{position:absolute;inset:56px 72px}
+.kicker{font:500 20px PlexMono;letter-spacing:.18em;text-transform:uppercase;color:var(--ink3)}
+h1{font:400 76px/1.04 Fraunces;letter-spacing:-.01em;margin-top:14px}
+h1 i{font-style:italic;color:var(--ink2)}
+.foot{position:absolute;left:72px;right:72px;bottom:40px;display:flex;justify-content:space-between;font:18px PlexMono;color:var(--ink3);border-top:1.5px solid var(--line);padding-top:14px}
+.band{position:absolute;right:0;top:0;bottom:0;width:22px;background:var(--sage)}

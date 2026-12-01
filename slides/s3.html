@@ -1,0 +1,26 @@
+<html><head><link rel="stylesheet" href="base.css"><style>
+.cols{position:absolute;top:310px;left:0;right:0;display:grid;grid-template-columns:repeat(3,1fr);gap:0}
+.c{padding:0 46px;border-left:1.5px solid var(--line)}.c:first-child{padding-left:0;border:0}
+.num{font:400 150px/1 Fraunces;letter-spacing:-.03em}
+.num small{font-size:62px;color:var(--ink2)}
+.lab{font:500 18px PlexMono;letter-spacing:.12em;text-transform:uppercase;color:var(--ink3);margin:6px 0 26px}
+.c h2{font:600 31px/1.2 Plex;margin-bottom:14px}
+.c p{font-size:22px;line-height:1.5;color:var(--ink2)}
+.tag{display:inline-block;margin-top:24px;font:17px PlexMono;padding:6px 12px;border-radius:3px;background:var(--sage2);color:var(--ink2)}
+.tag.t{background:#f1dccf;color:#7d3a20}
+.bar{display:flex;height:16px;margin:4px 0 26px;gap:3px}.bar div{border-radius:2px}
+</style></head><body><div class="band"></div><div class="frame">
+<div class="kicker">Guardrails</div>
+<h1>Numbers by code. <i>Words by agents.</i><br>Every number checked.</h1>
+<div class="cols">
+ <div class="c"><div class="num">0<small> / 748</small></div><div class="lab">violations · eligible transitions</div>
+  <div class="bar"><div style="flex:748;background:var(--ink)"></div><div style="flex:522;background:var(--sage)"></div></div>
+  <h2>The engine does the mathematics</h2><p>On the built-in traffic example, 748 of 1,270 transitions (58.9%) were eligible, and the theorem held on every one. Agents only read these figures.</p><span class="tag">engine run · synthetic example data</span></div>
+ <div class="c"><div class="num">5<small> / 5</small></div><div class="lab">planted wrong numbers flagged</div>
+  <div class="bar"><div style="flex:1;background:var(--rust)"></div><div style="flex:1;background:var(--rust)"></div><div style="flex:1;background:var(--rust)"></div><div style="flex:1;background:var(--rust)"></div><div style="flex:1;background:var(--rust)"></div></div>
+  <h2>A script proofreads every draft</h2><p>It marks any number not in the facts sheet. When the summary had one, it went back to the supervisor once and came back clean.</p><span class="tag t">pipeline test · mock agents</span></div>
+ <div class="c"><div class="num">24</div><div class="lab">checked sources in the library</div>
+  <div class="bar"><div style="flex:1;background:#5f8a63"></div></div>
+  <h2>The librarian cannot invent a reference</h2><p>It searches only a checked library with page tools. In the test, an id we planted outside the library was removed and logged.</p><span class="tag t">pipeline test · mock agents</span></div>
+</div>
+</div><div class="foot"><span>A real evaluation of the agents' writing is planned, not yet run</span><span>03</span></div></body></html>

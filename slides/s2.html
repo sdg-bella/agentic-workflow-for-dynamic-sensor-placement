@@ -1,0 +1,32 @@
+<html><head><link rel="stylesheet" href="base.css"><style>
+.wrap{position:absolute;top:250px;left:0;right:0;display:grid;grid-template-columns:1.55fr 1fr;gap:70px}
+table{border-collapse:collapse;width:100%}
+th{font:500 17px PlexMono;letter-spacing:.1em;color:var(--ink3);text-align:center;padding:0 0 12px;text-transform:uppercase}
+th:first-child{text-align:left}
+td{border-top:1.5px solid var(--line);padding:11px 0;font:500 25px Plex;text-align:center}
+td:first-child{text-align:left}
+td small{display:block;font:400 17px Plex;color:var(--ink2);margin-top:3px}
+.dot{display:inline-block;width:30px;height:30px;border-radius:50%;background:var(--ink)}
+.dot.s{background:#5f8a63}.dot.q{background:var(--sage);border:2px solid #8fae88}.dot.f{background:var(--rust)}.dot.x{background:none;border:2.5px dashed var(--gold);border-radius:4px}
+.side h2{font:400 44px/1.15 Fraunces;margin-bottom:26px}
+.side p{font-size:23px;line-height:1.5;color:var(--ink2);margin-bottom:20px}
+.side .q{font:italic 30px/1.35 Fraunces;color:var(--ink);border-left:5px solid var(--sage);padding-left:22px;margin-top:30px}
+</style></head><body><div class="band"></div><div class="frame">
+<div class="kicker">Model choice is part of the design</div>
+<h1>Different agents, <i>different models,</i><br>different strengths.</h1>
+<div class="wrap"><table>
+<tr><th>Agent</th><th>Haiku<br>5.5</th><th>Sonnet<br>5.5</th><th>Opus<br>5.5</th><th>Fable<br>5.2</th><th>Script</th></tr>
+<tr><td>Intake<small>reads the file profile, suggests settings</small></td><td><span class="dot q"></span></td><td></td><td></td><td></td><td></td></tr>
+<tr><td>Librarian<small>searches a checked library with tools</small></td><td><span class="dot q"></span></td><td></td><td></td><td></td><td></td></tr>
+<tr><td>Three analysts + personal<small>one slice of the results each</small></td><td></td><td><span class="dot s"></span></td><td></td><td></td><td></td></tr>
+<tr><td>Supervisor<small>plans, gates, writes the summary</small></td><td></td><td></td><td><span class="dot"></span></td><td></td><td></td></tr>
+<tr><td>Expert panel<small>three simulated domain voices</small></td><td></td><td></td><td><span class="dot"></span></td><td></td><td></td></tr>
+<tr><td>Critic<small>overclaims, missed chances, future work</small></td><td></td><td></td><td></td><td><span class="dot f"></span></td><td></td></tr>
+<tr><td>Proofreader<small>every number against the facts sheet</small></td><td></td><td></td><td></td><td></td><td><span class="dot x"></span></td></tr>
+</table>
+<div class="side"><h2>Fast where the job is routine. Careful where it judges.</h2>
+<p>Reading a file profile or looking up a source needs speed, not depth. Weighing drafts and writing the summary needs care. Critique needs the strongest model, thinking hard.</p>
+<p>Checking numbers needs no model at all, so a script does it.</p>
+<div class="q">“A team grading its own work is biased. The critic exists to catch what it missed.”</div>
+<p style="font-size:18px;margin-top:14px;color:var(--ink3)">from the critic’s brief in the tool</p></div></div>
+</div><div class="foot"><span>Any role can be switched to another model or provider on the Agents tab</span><span>02</span></div></body></html>
