@@ -1,0 +1,8 @@
+{
+  "private": true,
+  "description": "Fonts for the slide figures. Run: npm install && python shoot.py",
+  "dependencies": {
+    "@fontsource/fredoka": "^5.0.0",
+    "@fontsource/nunito": "^5.0.0"
+  }
+}

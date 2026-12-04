@@ -1,0 +1,26 @@
+<html><head><link rel="stylesheet" href="base.css"><style>
+.blob1{width:500px;height:500px;background:var(--mist);right:-150px;bottom:-170px}
+.cols{position:absolute;top:290px;left:0;right:0;display:grid;grid-template-columns:repeat(3,1fr);gap:34px}
+.c{background:#fff;border-radius:38px;padding:34px 34px 30px;box-shadow:0 5px 0 #dbe7d4;height:600px;position:relative}
+.big{font:600 132px/1 Fredoka;letter-spacing:-.02em}.big small{font-size:60px;color:var(--ink2)}
+.lab{font:700 22px Nunito;color:var(--ink2);margin:8px 0 22px}
+.dots{display:flex;gap:8px;margin-bottom:26px}.dots i{width:30px;height:30px;border-radius:50%;display:block}
+.c h2{font:500 32px/1.15 Fredoka;margin-bottom:12px}.c p{font-size:22px;line-height:1.5;color:#44604a}
+.tag{position:absolute;left:34px;bottom:28px;font:700 18px Nunito;padding:7px 16px;border-radius:999px;background:var(--mist)}
+.tag.t{background:var(--peach)}
+.c.mid{background:#fff6f1;box-shadow:0 5px 0 var(--peach)}
+</style></head><body><div class="blob blob1"></div><div class="frame">
+<span class="sticker">guardrails</span>
+<h1>Numbers by code, <em>words by agents</em>,<br>and every number checked.</h1>
+<div class="cols">
+ <div class="c"><div class="big">0<small>/748</small></div><div class="lab">violations among eligible transitions</div>
+  <div class="dots"><i style="background:var(--forest);width:182px;border-radius:999px"></i><i style="background:var(--sage);width:126px;border-radius:999px"></i></div>
+  <h2>The engine does the maths</h2><p>On the built-in traffic example, 748 of 1,270 transitions (58.9%) were eligible, and the theorem held on every one.</p><span class="tag">engine run · synthetic example</span></div>
+ <div class="c mid"><div class="big">5<small>/5</small></div><div class="lab">planted wrong numbers flagged</div>
+  <div class="dots"><i style="background:var(--rose)"></i><i style="background:var(--rose)"></i><i style="background:var(--rose)"></i><i style="background:var(--rose)"></i><i style="background:var(--rose)"></i></div>
+  <h2>A script proofreads everything</h2><p>Any number not in the facts sheet gets marked. It also caught every planted number with a team of three per role.</p><span class="tag t">pipeline test · mock agents</span></div>
+ <div class="c"><div class="big">24</div><div class="lab">checked sources in the library</div>
+  <div class="dots"><i style="background:var(--leaf);width:310px;border-radius:999px"></i></div>
+  <h2>No made-up references</h2><p>Librarians search only the checked library. A fake id we planted was removed and logged.</p><span class="tag t">pipeline test · mock agents</span></div>
+</div>
+</div><div class="foot"><span>A real evaluation of the agents’ writing is planned, not yet run</span><b>3</b></div></body></html>

@@ -1,0 +1,550 @@
+% =====================================================================
+% PAPER 3 DRAFT: a team of language-model agents inside a certificate tool
+% Isabella Yin and Laura P. Schaposnik
+%
+% Notes for us (delete before submission)
+%  - Framing: the agents are part of the tool. They interpret results the
+%    engine computes; they do not compute results, and the paper is not about
+%    how the software was written.
+%  - Every number in Sections 3, 6 and 8 comes from scripts in the repository
+%    (tests/paper_numbers.js, python/test_certificate.py, tests/crosscheck.js,
+%    tests/agents_mock.py). Section 7 is a protocol: nothing in it has been run.
+%  - Real-data rows marked TODO need certify_forecast.py on METR-LA and PEMS-BAY.
+%  - The previous draft (agentic development workflow) is in main_v1_workflow.tex.
+% =====================================================================
+
+\documentclass[11pt,twocolumn]{article}
+\usepackage[margin=0.85in]{geometry}
+\setlength{\columnsep}{0.28in}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amsfonts,amssymb,amsthm,mathtools}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{url}
+\usepackage{xurl}
+\usepackage[hidelinks]{hyperref}
+\usepackage{stfloats}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,calc}
+
+\definecolor{azul}{rgb}{0.0, 0.53, 0.74}
+\definecolor{sage}{HTML}{C5DBBE}
+\definecolor{moss}{HTML}{2E5B3C}
+\definecolor{ochre}{HTML}{C08512}
+\newcommand{\blueline}{\begin{center}\textcolor{azul}{\rule{150mm}{0.5mm}}\end{center}}
+\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+\allowdisplaybreaks
+
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\norm}[1]{\left\lVert #1 \right\rVert}
+\newcommand{\dmatch}{d_{\mathrm{match}}}
+\newcommand{\Marg}{M_t}
+\newcommand{\lstar}{\lambda^{\star}_t}
+\newcommand{\dstar}{d^{\star}_t}
+\DeclareMathOperator*{\argmax}{arg\,max}
+
+\begin{document}
+
+\title{An Agentic Workflow for Dynamic Sensor Placement:\\ Certified Computation, Interpreted by a Team of Language-Model Agents}
+\author{Isabella Yin$^{1}$ \and Laura P.\ Schaposnik$^{2,3,4}$}
+\date{\today}
+
+\makeatletter
+\twocolumn[{%
+  \begin{@twocolumnfalse}
+  \maketitle
+  \begin{center}\small
+$^{1}$Tsinghua International School, Beijing, China\\[1pt]
+$^{2}$MSCS, LQuTE, AIRSHIP Lab, University of Illinois Chicago, Chicago, IL, USA\\[1pt]
+$^{3}$NSF-Simons National Institute for Theory and Mathematics in Biology, Chicago, IL, USA\\[1pt]
+$^{4}$Mathematical Institute and Magdalen College, University of Oxford, UK\\[4pt]
+\texttt{schapos@uic.edu} (corresponding author)
+  \end{center}
+  \blueline
+  \begin{abstract}
+\noindent A theorem about dynamic sensor placement helps practitioners only if they can run it on their own data and understand what the output does and does not guarantee. We present an interactive tool that does both. A deterministic engine computes the movement certificate for D-optimal sensor sets under projector drift \cite{yin2026movement} and its forecast-assisted prospective version \cite{yin2026prospective}. It runs on traffic, climate and generic sensor data in CSV, JSON, NumPy and HDF5 form, entirely in the browser. On top of the engine sits a team of language-model agents with distinct roles, each assigned a model suited to its job. An intake agent reads the uploaded file and proposes settings. A supervisor briefs three analysts and a personal analyst who answers the user's own goal. A librarian works with search tools over a curated library. An expert panel offers simulated domain views, and a critic on the most capable model looks for overclaims, missed opportunities and future work. The agents see only a facts sheet of computed results, never raw data. A deterministic proofreader checks every number they write against that sheet, and the supervisor gets one chance to correct what it flags. The engine agrees with an independent Python implementation on all 1{,}908 transitions of a test series. In 2{,}514 random cases that meet the theorem's hypotheses, no optimizer leaves the certified radius. In an end-to-end test with scripted agents, the proofreader flagged all five planted numbers and the page removed a planted reference. We give a protocol for evaluating the agents' writing with human raters and ablations. The case studies also expose a limitation of the prospective certificate. Its triangle-inequality buffer roughly doubles the drift bound, which prevents certification even when forecasts are accurate. A one-sided buffer removes much of this loss.
+  \end{abstract}
+  \medskip
+  \noindent\textbf{Keywords:} multi-agent systems; agentic AI for science; scientific software; D-optimal design; dynamic sensor placement; conformal calibration; traffic forecasting.\\
+  \textbf{MSC (2020):} 68T07, 62K05, 90C90, 68N01
+  \blueline
+  \medskip
+  \end{@twocolumnfalse}
+}]
+\makeatother
+
+% =====================================================================
+\section{Introduction}
+\label{sec:intro}
+
+Two papers on dynamic sensor placement give the mathematics behind this tool. The first \cite{yin2026movement} proves a deterministic movement certificate. The signal model at time $t$ is a rank-$K$ projector $Q_t$ learned from a rolling window. As it drifts, the D-optimal $m$-sensor configuration $S_t^\star$ can move to $S_{t+1}^\star$, and the certificate bounds how far on a fixed movement graph. The bound depends on the drift, the conditioning at $S_t^\star$, and a distance margin. The second paper \cite{yin2026prospective} makes the certificate prospective. A forecast of the next data window gives a predicted projector, and a calibrated buffer turns it into a bound before $Q_{t+1}$ is observed.
+
+Running these results on new data is a computation. Reading the output well is a separate skill, and it is where most users struggle. A practitioner looking at a table of eligibility rates, radii, coverage frequencies and buffers must answer several questions:
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+\item Which statements are guaranteed, and which are only observed?
+\item Why did the certificate fail on some transitions?
+\item What does this mean for my own decision?
+\item What should I try next?
+\end{itemize}
+These are the questions a collaborator would answer. We built the tool so that a team of language-model agents answers them in the tool itself, after every run.
+
+The design problem is to get the benefits of language models without letting them invent results. Our answer separates computation from interpretation:
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+\item A deterministic engine computes every number.
+\item The agents receive those numbers as a structured facts sheet.
+\item A script, not a model, checks every number the agents write.
+\item Sources come only from a curated library.
+\item One agent's whole job is to argue against the others.
+\end{itemize}
+Agents differ in role and in model. Routine reading runs on a fast model, synthesis on a careful one, and critique on the most capable model available, set to think longer.
+
+\paragraph{Contributions.}
+\begin{enumerate}[label=\arabic*.,leftmargin=*,itemsep=1pt]
+\item \textit{A usable movement certificate.} The engine runs the theorems of \cite{yin2026movement,yin2026prospective} on real data formats in the browser, checks their hypotheses transition by transition, and is validated against an independent implementation (Sections~\ref{sec:math}, \ref{sec:tool}, \ref{sec:validation}). The certificate is informative on 57--68\% of transitions of our test series (Section~\ref{sec:cases}).
+\item \textit{An agent team inside a scientific tool} (Section~\ref{sec:agents}).
+\begin{itemize}[leftmargin=*,itemsep=0pt]
+\item It has eight model-based roles on four models and a deterministic proofreader. The user sets how many agents fill each role, from one to five.
+\item Its outputs fill tabs for highlights, analysis, expert commentary, sources, and future work and missed opportunities.
+\item Its safeguards are tested end to end (Section~\ref{sec:validation}).
+\end{itemize}
+\item \textit{AI models used through the theorem.} Neural and statistical forecasters enter only through the prospective certificate: predicted projectors are certified, and the predicted next configuration is searched inside the certified radius. Examining why no certificates were issued led to a one-sided buffer (Proposition~\ref{prop:direct}).
+\item \textit{An evaluation protocol for agents that interpret certified results} (Section~\ref{sec:protocol}). It covers numeric faithfulness, correct labelling of guarantees and observations, usefulness of the critique, and ablations over model assignment.
+\end{enumerate}
+
+% =====================================================================
+\section{Related work}
+\label{sec:related}
+
+\paragraph{Agents for science.} Tool-augmented language models plan chemistry experiments \cite{boiko2023coscientist,bran2024chemcrow}, generate and rank hypotheses \cite{gottweis2025coscientist}, and run machine-learning studies end to end \cite{lu2024aiscientist}. Paper2Agent turns a paper and its code into an agent that runs the paper's methods \cite{miao2025paper2agent}; other work turns papers into repositories \cite{seo2026paper2code} or project pages \cite{chen2026paper2web}, and benchmarks test reproduction \cite{starace2025paperbench}, research code \cite{tian2024scicode} and interactive demonstrations \cite{chen2026interactscience}. In these systems the agent produces the scientific output. In ours it never does: the engine does, and the agents interpret it.
+
+\paragraph{Multi-agent design and critique.}
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+\item \textit{Role-specialized teams.} Frameworks for multi-agent conversation \cite{wu2023autogen} and role-based teams \cite{hong2024metagpt} show that splitting a task into roles with written briefs helps.
+\item \textit{Debate and critique.} Debate between models improves factuality \cite{du2024debate}, and self-feedback improves drafts \cite{madaan2023selfrefine}.
+\item \textit{Judging with models.} Models used as judges agree well with humans on many tasks \cite{zheng2023judge}, but they favour their own generations \cite{panickssery2024selfpref}.
+\end{itemize}
+This last finding motivates our critic, which is separate and runs on a different model from the writers, and our proofreader, which is not a model at all.
+
+\paragraph{Grounding and factual precision.}
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+\item \textit{Retrieval.} Retrieval grounds generation in documents \cite{lewis2020rag}. Our librarian goes further: it retrieves from a closed, curated library, and the page rejects any identifier outside it.
+\item \textit{Atomic checking.} FActScore checks long-form text atom by atom \cite{min2023factscore}. Our proofreader is the numerical analogue for one domain, where every atom is a number with a known source.
+\end{itemize}
+
+\paragraph{Scientific toolkits and the application domain.}
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+\item \textit{Toolkits.} Darts \cite{herzen2022darts} and MAPIE \cite{taquet2022mapie} put a stable interface over interchangeable models.
+\item \textit{Learned placement.} Approaches include dynamic graph-signal sampling \cite{nomura2024dynamic}, balanced-model QR pivoting \cite{manohar2022balanced}, reinforcement-learned active sampling \cite{zhu2026strata} and flow matching \cite{ji2026flowplacement}. None certifies how far an optimal configuration can move.
+\item \textit{Traffic forecasting.} DCRNN \cite{li2018dcrnn}, STGCN \cite{yu2018stgcn} and Graph WaveNet \cite{wu2019graphwavenet} are standard baselines on METR-LA and PEMS-BAY \cite{jiang2022gnntraffic,liu2023largest}.
+\item \textit{Subspaces.} Subspaces can be tracked or extrapolated on the Grassmannian \cite{balzano2010grouse,hong2014geodesic,amsallem2008interpolation}.
+\item \textit{Calibration on dependent data.} Adaptive conformal inference calibrates errors on dependent data \cite{gibbs2021aci,zaffran2022aci}.
+\end{itemize}
+
+% =====================================================================
+\section{The certificate}
+\label{sec:math}
+
+\paragraph{From definitions to functions.} Each object in the papers became one function with one test (Table~\ref{tab:spec}). The rolling window $X_t\in\R^{q\times n}$ gives the projector $Q_t=V_{t,K}V_{t,K}^\top$ onto its leading right singular vectors. The objective is $F_t(S)=\log\det(Q_t)_{SS}$ over all $m$-subsets, and movement is the bottleneck matching distance $\dmatch$ on the movement graph. With $\rho_t=\norm{Q_t-Q_{t+1}}_2$, $\lstar=\lambda_{\min}((Q_t)_{S^\star S^\star})$, $\dstar=\det(Q_t)_{S^\star S^\star}$ and any $r\ge\rho_t$, the certificate reads
+\begin{equation}
+\eta_1=\tfrac{2mr}{\lstar},\quad \eta_2=\tfrac{2mr\,e^{\eta_1}}{\dstar},\quad B_t(r)=\eta_1+\eta_2,
+\end{equation}
+and, if $r\le\lstar/2$ and $r\le\dstar e^{-\eta_1}/2$, then $\Marg(P)>B_t(r)$ implies that every maximizer of $F_{t+1}$ lies within $\dmatch$-distance $P$ of $S_t^\star$, where $\Marg(P)$ is the smallest loss $F_t(S^\star)-F_t(S)$ over configurations farther than $P$.
+
+\begin{table}[t]
+\centering\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}p{24mm}p{27mm}p{22mm}@{}}
+\toprule
+Paper object & Executable form & Test \\
+\midrule
+$Q_t$ from rolling SVD & eigenvectors of $X_t^\top X_t$, warm-started Jacobi (JS), \texttt{eigh} (Py) & JS vs Py on 1{,}908 windows \\
+$\norm{Q_a-Q_b}_2$ & $\norm{(I-V_aV_a^\top)V_b}_2$ & brute force, 500 cases \\
+$F_t$, $S_t^\star$ & all $\binom{n}{m}$ log-dets; ties within $10^{-9}$ kept & mirror-symmetric case \\
+$\dmatch$ & minimum over $m!$ bijections & JS vs Py \\
+$\Marg(P)$ & suffix maximum over sorted distances; $+\infty$ on empty set & definition, 200 cases \\
+$B_t(r)$, smallness & closed form; tolerance $10^{-12}$ & $r=0$ case \\
+$P_{\rm cert}$ & smallest realized distance with $\Marg>B$ & random perturbations \\
+Paper 2, Thm 3.1 & $r_{\rm pred}=\hat\rho_t+\zeta$; issue or abstain & empirical coverage \\
+\bottomrule
+\end{tabular}
+\caption{From definitions to code. Every row is a function in both implementations.}
+\label{tab:spec}
+\end{table}
+
+\paragraph{Conventions the papers leave open.} Software forces choices the proofs do not need but software does. The margin over an empty set is $+\infty$. At $r=0$ we have $B=0$, so any positive margin certifies. A compression with $\det\le10^{-13}$ has $F=-\infty$. Realized movement $P_{\rm act}$ is the largest distance from $S_t^\star$ to any retained maximizer of $F_{t+1}$. Windows never cross a missing row or a gap in timestamps. The singular-value ratio $\sigma_K/\sigma_{K+1}$ is recorded as a diagnostic and is not a hypothesis. Each convention is printed in the application's Method page and in the exported configuration.
+
+\paragraph{Calibration, stated honestly.} Split conformal calibration takes $\zeta$ as the $\lceil(n_{\rm cal}+1)(1-\alpha)\rceil$-th smallest calibration score. Its marginal guarantee needs exchangeability, which overlapping windows of a time series do not have. The application therefore reports coverage as an observed frequency, separately over all test transitions and over those receiving a certificate, and offers adaptive conformal inference \cite{gibbs2021aci} as the option with a long-run frequency guarantee under arbitrary dependence.
+
+
+\paragraph{A one-sided buffer.} On every synthetic series, no certificate was issued with the buffer of \cite{yin2026prospective}, even though the forecasts were accurate. The reason is structural:
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+\item The bound uses $r_{\rm pred}=\hat\rho_t+\zeta$, and $\zeta\gtrsim\hat\rho_t$, so the drift bound is about twice $\rho_t$.
+\item Eligible transitions typically have $\rho_t$ within a factor of two of the smallness thresholds.
+\end{itemize}
+The theorem only needs some $r\ge\rho_t$, which suggests calibrating the drift residual directly.
+
+\begin{proposition}[One-sided drift buffer]
+\label{prop:direct}
+Let $s_t=\rho_t-\hat\rho_t$ and let $\zeta'$ satisfy $\rho_t\le\hat\rho_t+\zeta'$. Then Theorem~3.1 of Paper~2 holds with $r_t^{\rm pred}=\max(0,\hat\rho_t+\zeta')$. Moreover $s_t\le e^Q_t=\norm{\hat Q_{t+1}-Q_{t+1}}_2$ for every $t$, so the empirical $(1-\alpha)$ quantile of $\{s_t\}$ never exceeds that of $\{e^Q_t\}$ on the same calibration set.
+\end{proposition}
+\begin{proof}
+The first claim is the retrospective theorem applied with an admissible $r$. For the second, the triangle inequality gives $\rho_t\le\norm{Q_t-\hat Q_{t+1}}_2+\norm{\hat Q_{t+1}-Q_{t+1}}_2=\hat\rho_t+e^Q_t$, and order statistics are monotone.
+\end{proof}
+
+With this buffer, certificates are issued with zero observed failures on two of the three synthetic series (Table~\ref{tab:cases}). It is not yet part of Paper~2, and the authors have not decided whether to adopt it.
+
+
+
+% =====================================================================
+\section{The tool}
+\label{sec:tool}
+
+\paragraph{Architecture.}
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+\item \textit{Files and hosting.} The tool is five static files with no server and no build step. The same files run as a Claude artifact, on GitHub Pages, or from disk; a single-file build is available for offline use.
+\item \textit{Engine.} The certificate engine runs in a Web Worker.
+\item \textit{Input formats.} HDF5 and netCDF4 are read in the browser with jsfive \cite{jsfive}.
+\item \textit{Privacy.} Uploaded data never leave the page. The agents receive only the computed facts sheet (Section~\ref{sec:agents}).
+\end{itemize}
+
+\paragraph{Data.} Users choose a source (example, upload, URL) and a layout. The layouts are time by location, a long table of (time, location, value), location by time, or a gridded field. The parser detects delimiters, headers (including the numeric sensor ids of METR-LA and PEMS-BAY), time columns and gaps. pandas HDFStore frames, such as \texttt{metr-la.h5} and \texttt{pems-bay.h5}, are read directly, and any HDF5 file can be saved back as CSV. For netCDF4 grids such as NOAA OISST, the largest variable is chosen, size-one axes are dropped, \texttt{scale\_factor} and \texttt{\_FillValue} are applied, and time and latitude/longitude are read from the coordinate variables. A file that looks like a distance list but was given as data is detected and offered for its proper use.
+
+\paragraph{Geometry and analysis choices.} The movement graph is built from a distance file (the published \texttt{distances\_la\_2012.csv} and \texttt{distances\_bay\_2017.csv} work as distributed), from coordinates, from the grid, from training-period correlations, or as a chain with a warning. A breadth-first subnetwork of $n$ locations is taken inside the largest component, as in Paper~1. Users then select the approach:
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+\item the retrospective certificate;
+\item the prospective certificate, with persistence, seasonal, ridge, graph-ridge and VAR forecasters, subspace persistence, Grassmann geodesic extrapolation, or an uploaded forecast;
+\item a choice of buffer (triangle or one-sided) and calibration (split or adaptive);
+\item time-of-day patterns and a sensitivity sweep over $q$ and $K$.
+\end{itemize}
+
+\paragraph{Prediction through the certificate.} For each forecaster the application predicts the next configuration $\hat S$ as the maximizer of the forecast objective $\hat F(S)=\log\det(\hat Q_{t+1})_{SS}$. It then restricts the search to the ball of radius $P_{\rm pcert}$ around $S_t^\star$ whenever a certificate is issued, because on the covered event that ball contains every true maximizer. It also computes a \emph{nominal radius}, the certificate evaluated at $r=\hat\rho_t$ with no buffer, as a point prediction of movement that uses the distance margin directly. The nominal radius is labelled a prediction, never a guarantee.
+
+\paragraph{Visualizations and diagnostics.} The results page shows the drift and the eligibility index $E_t(r)=\max\{2r/\lstar,\,2re^{\eta_1}/\dstar\}$ over time. It also shows actual against certified movement, signal error against projector error, and a fit assessment that scores the four dataset properties of Paper~2 and assigns a regime. A transition explorer (Figure~\ref{fig:explorer}) steps or plays through transitions. For each one it draws the movement graph with nodes coloured by leverage $(Q_t)_{ii}$, its change, or distance. On the graph it marks $S_t^\star$, $S_{t+1}^\star$ and $\hat S$, draws arrows for the bottleneck matching, and rings the certified balls. Beside the graph it plots the old-objective landscape and the normalized margin $R_t(P;r)=\Marg(P)/B_t(r)$ for the retrospective, prospective and nominal drifts.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.49\textwidth]{figs/explorer.png}\hfill
+\includegraphics[width=0.49\textwidth]{figs/prediction.png}
+\caption{Left: the transition explorer on a test transition of the synthetic freeway series, with the one-sided buffer. Dark nodes form $S_t^\star$, blue rings $S_{t+1}^\star$, orange diamonds the predicted set; green and dashed orange rings mark nodes within $P_{\rm cert}=3$ and $P_{\rm pcert}=7$. Below: the margin $\Marg(P)$ against $B$ for the three drifts, and $R_t(P;r)$. Right: the prediction panel, scoring each forecaster's predicted next set and nominal radius on the test block.}
+\label{fig:explorer}
+\end{figure*}
+
+\paragraph{Python companion.} \texttt{certify\_forecast.py} reproduces the pipeline without sampling and adds a factorized spatiotemporal transformer. Each token is a (time, location) pair with value, location, position and time-of-day embeddings. Each layer applies temporal self-attention per location and then spatial self-attention per time step, optionally masked to two hops of the movement graph. The model predicts the change $x_{t+1}-x_t$. Its loss adds a subspace-consistency term, the squared component of the forecast orthogonal to the true next rank-$K$ subspace, because that subspace, not the signal, is what the certificate consumes. A small movement head is trained on margin features ($R_t(P;\hat\rho_t)$ at each radius, $\lstar$, $\dstar$, $E_t(\hat\rho_t)$, and the previous drift). Its prediction is clipped to $P_{\rm pcert}$ whenever a certificate is issued. The script writes a forecast file in the format the web page accepts, so any model trained offline can be compared in the browser on equal terms.
+
+\paragraph{Reproducible exports.} Every run exports a per-transition CSV, a summary CSV, and a frozen configuration. The configuration records location ids, block boundaries as timestamps, preprocessing switches, tolerances and a data checksum. The Python script accepts that configuration, so a browser exploration can be rerun in full.
+
+
+
+% =====================================================================
+\section{The agent team}
+\label{sec:agents}
+
+After a run, the results page shows tabs:
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+\item \emph{Numbers}, written by the engine;
+\item \emph{Highlights \& summary}, \emph{Analysis}, \emph{Expert commentary}, \emph{Sources}, and \emph{Future work \& missed opportunities}, all written by agents;
+\item \emph{Agents}, which shows the team, its models, a live pipeline diagram, every prompt, the facts sheet and a log.
+\end{itemize}
+Before a run, an intake agent can read the uploaded file and propose settings, which the user applies with one click. Figure~\ref{fig:agents} shows the flow and Table~\ref{tab:agents} the roles.
+
+\begin{figure}[t]
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tikzpicture}[
+  node distance=2.2mm and 4mm,
+  eng/.style={draw=moss, fill=moss, text=white, rounded corners=2pt, align=center, font=\scriptsize, inner sep=3pt, text width=17mm, minimum height=40mm},
+  ag/.style={draw=moss, rounded corners=2pt, fill=sage!35, align=left, font=\scriptsize, inner sep=3pt, text width=26mm, minimum height=8.2mm},
+  scr/.style={draw=ochre, dashed, rounded corners=2pt, fill=ochre!10, align=left, font=\scriptsize, inner sep=3pt, text width=26mm, minimum height=8.2mm},
+  cr/.style={draw=red!55!black, rounded corners=2pt, fill=red!6, align=left, font=\scriptsize, inner sep=3pt, text width=26mm, minimum height=8.2mm},
+  tab/.style={draw=moss, rounded corners=2pt, fill=sage!15, align=left, font=\scriptsize, inner sep=3pt, text width=19mm, minimum height=40mm},
+  ar/.style={-{Stealth[length=2mm]}, draw=moss}]
+\node[ag] (a1) {Certificate analyst\\ \textit{Sonnet}};
+\node[ag, below=of a1] (a2) {Forecast analyst\\ \textit{Sonnet}};
+\node[ag, below=of a2] (a3) {Data \& geometry\\ \textit{Sonnet}};
+\node[ag, below=of a3] (a4) {Personal analyst\\ \textit{Sonnet}};
+\node[eng, anchor=east, xshift=-7mm] (e) at ($(a1.north west)!0.5!(a4.south west)$) {Engine\\[2pt] numbers by code\\[4pt] $\downarrow$\\ facts sheet};
+\node[ag, right=9mm of a1] (b1) {Librarian + tools\\ \textit{Haiku}};
+\node[scr, below=of b1] (b2) {Proofreader\\ \textit{script}};
+\node[ag, below=of b2] (b3) {Expert panel\\ \textit{Opus}};
+\node[cr, below=of b3] (b4) {Critic\\ \textit{Fable, high effort}};
+\node[tab, anchor=west, xshift=7mm] (t) at ($(b1.north east)!0.5!(b4.south east)$) {Tabs\\[2pt] Highlights \&\\ summary\\ Analysis\\ Expert\\ commentary\\ Sources\\ Future work};
+\node[draw=moss, thick, rounded corners=2pt, align=center, font=\scriptsize, anchor=north, yshift=-4mm, text width=118mm] (s) at ($(e.south west)!0.5!(t.south east)$) {Supervisor (\textit{Opus}): plans $\cdot$ briefs $\cdot$ gates $\cdot$ writes the summary $\cdot$ one fix if the proofreader flags it};
+\draw[ar] (e.east) -- (e.east -| a1.west);
+\draw[ar] (a2.east) -- (b2.west);
+\draw[ar] (b2.east) -- (b2.east -| t.west);
+\end{tikzpicture}}
+\caption{The agent team. The engine writes a facts sheet; analysts draft; the proofreader checks numbers; the expert panel and critic challenge the drafts; the supervisor writes the summary and fixes flagged numbers once. An intake agent (\textit{Haiku}) reads the file before the run.}
+\label{fig:agents}
+\end{figure}
+
+\begin{table}[t]
+\centering\scriptsize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}p{17mm}p{18mm}p{37mm}@{}}
+\toprule
+Agent & Model (tier) & Job and reason for the model \\
+\midrule
+Intake & Haiku 5.5 (quick) & suggest settings from the file profile; routine reading \\
+Supervisor & Opus 5.5 (complex) & plan, assign questions, choose experts, write the summary; careful synthesis \\
+Three analysts$^\dagger$ & Sonnet 5.5 & certificate; forecasts and calibration; data and geometry \\
+Personal$^\dagger$ & Sonnet 5.5 & answer the user's stated goal \\
+Librarian$^\dagger$ & Haiku 5.5 + tools & search the curated library; fast retrieval \\
+Expert panel & Opus 5.5 & two to six simulated domain voices chosen per dataset \\
+Critic$^\dagger$ & Fable 5.2, high effort & overclaims, missed opportunities, future work, questions for authors \\
+Proofreader & none (script) & every number against the facts sheet \\
+\bottomrule
+\end{tabular}
+\caption{Agents and their default models. Roles marked $^\dagger$ can be filled by a team of several agents (Section~\ref{sec:agents}, \emph{Teams per role}). Any role can be reassigned to another model or provider in the interface.}
+\label{tab:agents}
+\end{table}
+
+\paragraph{The facts sheet.} After each run the engine's results are assembled into one JSON object. It contains:
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+\item the dataset and preprocessing;
+\item the movement graph and subnetwork;
+\item the design ($q$, $K$, $m$);
+\item block boundaries;
+\item retrospective counts for all transitions and for the test block;
+\item diagnostic medians;
+\item the fit assessment;
+\item per-forecaster prospective results;
+\item three worked examples;
+\item time-of-day rates, and the sensitivity sweep if one was run.
+\end{itemize}
+Percentages are precomputed, because agents are told not to compute new figures. The sheet is the only data the agents see, and the \emph{Agents} tab displays it.
+
+\paragraph{Shared rules.} Every prompt carries the same rules and a glossary. The rules are:
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+\item Use only numbers in the facts sheet.
+\item Keep three kinds of statement apart: guarantees of the theorem ($P_{\rm act}\le P_{\rm cert}$ when eligible), guarantees on an event ($P_{\rm act}\le P_{\rm pcert}$ when the buffer covers), and observations on this data.
+\item Call split-conformal coverage an observed frequency.
+\item Say so when the data are synthetic.
+\end{itemize}
+
+\paragraph{Flow.}
+\begin{enumerate}[label=(\roman*),leftmargin=*,itemsep=1pt]
+\item The supervisor reads the facts sheet and returns a plan as JSON. The plan names the data type and the main story, assigns questions to each analyst, chooses three expert personas, gives queries for the librarian, and lists ways a reader could misread the results.
+\item The analysts, the personal analyst and the librarian run two at a time. Each analyst writes 150 to 300 words in Markdown on its own slice, ending with a caveat.
+\item The proofreader checks the drafts.
+\item The expert panel and the critic read all the drafts together with the proofreader's flags and the librarian's picks.
+\item The supervisor writes the summary as JSON: a headline, a summary, four to six highlights each labelled \emph{guarantee}, \emph{observation} or \emph{caveat}, caveats, and next steps. It is told not to repeat what the critic marked as overclaims.
+\end{enumerate}
+A full run makes about ten model calls with one agent per role.
+
+\paragraph{Teams per role.} Each analyst slice, the personal analyst, the librarian and the critic can be filled by several agents. Presets range from one per role (9--10 calls) to five per slice with five critics (29--30 calls).
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+\item \textit{Angles.} Each extra agent receives a written angle. Analysts take the roles of skeptic, practitioner, theorist or explainer. Critics focus on methods, theory, the domain, reproducibility, or the strongest case against the drafts. Librarians favour methods or domain sources.
+\item \textit{Models.} By default extra copies also rotate through other models: analysts through Sonnet, Opus and Haiku, critics through Fable, Opus and Sonnet, librarians through Haiku and Sonnet. The user can switch this off so that every copy uses its role's model.
+\item \textit{Merging.} Every analyst's draft is shown and proofread separately. Critics' lists are merged, and an item raised by several critics appears once with each critic's name. Librarians' picks are merged in the same way. The supervisor reads everything.
+\end{itemize}
+The motivation is diversity of view, as in multi-agent debate \cite{du2024debate}. Whether larger or more mixed teams actually write better is a question for the evaluation (Section~\ref{sec:protocol}).
+
+\paragraph{The proofreader.} The proofreader is a script. It extracts every number from the facts sheet, including numbers inside strings. It then scans each draft for numbers, skipping:
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+\item parts of identifiers (``AR3'');
+\item years;
+\item small integers up to 12, which are mostly list positions and counts like ``three experts''.
+\end{itemize}
+A written number passes if it matches a fact to the precision it is written at. Percentages may also match a stored fraction times 100. Unmatched numbers are marked on the page and are never silently removed. If the summary has any, it goes back to the supervisor once with the list of flags. Numbers still unmatched after that stay marked.
+
+\paragraph{The librarian.} The library holds 24 checked sources: the two papers, the works cited here on calibration, forecasting, subspace tracking, sensor placement and agents, and the OISST dataset. The librarian has two tools that run in the page: \texttt{search\_library} and \texttt{get\_source}. Where tools are unavailable, the library is included in the prompt instead. The page drops any returned identifier that is not in the library and logs it. Topics with no source are listed as gaps rather than filled.
+
+\paragraph{The critic.} The critic's brief asks for four things:
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+\item overclaims, each with a correction;
+\item missed opportunities in this analysis, each with a concrete setting to try in the tool and an effort estimate;
+\item future studies;
+\item questions the authors must answer before publishing.
+\end{itemize}
+It runs on a different model from the writers, at high effort. Models tend to favour their own outputs \cite{panickssery2024selfpref}, and the brief tells the critic that its job is to disagree.
+
+\paragraph{Providers and privacy.} The agents can run on three kinds of provider:
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+\item \textit{The viewer's Claude account.} Opened as a Claude artifact, the page calls Claude this way after the viewer agrees, and the log records when a requested model was replaced by the closest tier available on the viewer's plan.
+\item \textit{An Anthropic API key.} Served elsewhere, the page can use the viewer's key.
+\item \textit{An OpenAI-compatible endpoint.} This option lets any role use a model from another company.
+\end{itemize}
+Keys stay in the page's memory and are sent only to the chosen provider. A refused permission, a rate limit or a stop button ends the run cleanly; a failure in one agent does not stop the others.
+
+% =====================================================================
+\section{Validation}
+\label{sec:validation}
+
+\paragraph{Engine.} Table~\ref{tab:valid} lists the checks of the mathematics. All are scripts in the repository and run in seconds.
+
+\begin{table}[t]
+\centering\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}p{30mm}p{18mm}p{24mm}@{}}
+\toprule
+Check & Cases & Result \\
+\midrule
+Projector distance vs.\ $\max|\mathrm{eig}(Q_a-Q_b)|$ & 500 random & max diff $1.2\times10^{-15}$ \\
+Distance margin vs.\ definition & 200 landscapes, $m\le3$ & max diff $0$ \\
+Theorem on random perturbations & 3{,}000; 2{,}514 eligible, 2{,}184 nontrivial, 66 moved & 0 violations \\
+JS engine vs.\ Python, same series & 1{,}908 transitions & identical eligibility, $P_{\rm cert}$, $P_{\rm act}$, $S^\star$; $\max|\Delta\rho|=1.0\times10^{-11}$ \\
+Edge cases & $r=0$; empty set; singular; ties & as specified \\
+Retrospective runs, three series & 4{,}097 transitions & 0 violations \\
+Prospective runs, issued certificates & 2{,}682 issued (5 forecasters, 2 buffers) & 0 failures \\
+\bottomrule
+\end{tabular}
+\caption{Validation. The first five rows test the implementation against independent computations; the last two are observations on data.}
+\label{tab:valid}
+\end{table}
+
+\paragraph{Guarantees versus observations.} Two kinds of statement appear in the tool, and it labels them differently. The retrospective bound $P_{\rm act}\le P_{\rm cert}$ is a theorem, so a single violation would indicate a bug or a numerical failure; observing none in double precision checks the implementation and is not evidence for the theorem. The prospective bound holds only on the event that the buffer covers. Its empirical coverage (for example 376 of 404 test transitions for persistence on the freeway series, against a nominal 90\%) is an observation about one series, not a guarantee. The nominal radius has no guarantee at all. It held in every nominally eligible test transition of the signal forecasters on our synthetic series, but this is shown as a frequency.
+
+
+
+\paragraph{Agent pipeline.} The page accepts a scripted stand-in for every agent, which lets the whole pipeline run headless with no model calls. This test checks the pipeline, not the quality of the agents' writing. On the built-in freeway example (748 of 1{,}270 sampled transitions eligible, 0 violations) it plants errors and checks that each one is caught:
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+\item \textit{Invented numbers.} Each of the four drafts contains one invented number, and the first summary contains a fifth. The proofreader flagged all five. The summary went back to the supervisor once and returned with every number found in the facts sheet. The four flagged drafts were marked on the page.
+\item \textit{An invented reference.} The librarian's reply contains an identifier outside the library. The page removed it and logged the removal.
+\item \textit{Intake.} The intake agent's suggestions were applied to the settings.
+\item \textit{Coverage of the run.} All eleven expected calls ran, the plan, two summary attempts and the intake included. Every tab rendered in both the multi-file and single-file builds.
+\item \textit{A larger team.} With three agents per analyst slice, two personal analysts, two librarians and three critics, the run made the expected twenty calls. Each of the eleven drafts was shown and proofread on its own. The critics' identical suggestions were merged into one item listing all three critics.
+\end{itemize}
+Running this test exposed one defect in the tool itself. Data presets were reapplied on every refresh, which overwrote settings the user had changed. It is fixed.
+
+% =====================================================================
+\section{Evaluation protocol for the agents}
+\label{sec:protocol}
+
+The test above shows that the safeguards work as designed. It says nothing about whether the agents' writing is correct or useful. We will measure that with the following protocol, which has not yet been run.
+
+\paragraph{Runs.} Five datasets:
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+\item the three synthetic series of Section~\ref{sec:cases};
+\item METR-LA and PEMS-BAY with their published distance files.
+\end{itemize}
+Each dataset is run with the retrospective certificate only, and with the prospective certificate under both buffers. Three goals are used: none, a planning goal and a monitoring goal. Each configuration is repeated three times.
+
+\paragraph{Measures.}
+\begin{enumerate}[label=(\alph*),leftmargin=*,itemsep=1pt]
+\item \emph{Numeric faithfulness}: proofreader flags per hundred numbers written, before and after the supervisor's fix.
+\item \emph{Claim labelling}: the share of statements a rater labels differently from the agent (guarantee, event guarantee, observation). Mislabelling an observation as a guarantee is counted separately, as the costliest error.
+\item \emph{Critic usefulness}: for each missed opportunity, whether running the suggested setting changes a reported number. Raters also score each overclaim as real or spurious.
+\item \emph{Personal answers}: rated for directness and correctness against the facts sheet.
+\item \emph{Sources}: relevance of each pick, rated on a three-point scale.
+\end{enumerate}
+Raters are the authors and two domain experts (traffic engineering, statistics). They are blind to the configuration.
+
+\paragraph{Ablations.}
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+\item one model for all roles, against the mixed assignment of Table~\ref{tab:agents};
+\item one agent per role against three per slice, with and without rotating models;
+\item without the critic;
+\item without the proofreader's fix step;
+\item the critic on the same model as the writers.
+\end{itemize}
+
+\begin{table}[t]
+\centering\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Configuration & flags/100 & mislabelled & useful critiques \\
+\midrule
+Mixed models & \textcolor{red}{TODO} & & \\
+Three per slice & \textcolor{red}{TODO} & & \\
+Single model & \textcolor{red}{TODO} & & \\
+No critic & \textcolor{red}{TODO} & & --- \\
+No proofreader fix & \textcolor{red}{TODO} & & \\
+Critic, writer's model & \textcolor{red}{TODO} & & \\
+\bottomrule
+\end{tabular}
+\caption{Planned agent evaluation (Section~\ref{sec:protocol}).}
+\label{tab:agenteval}
+\end{table}
+
+% =====================================================================
+\section{Case studies and limitations}
+\label{sec:cases}
+
+We report three synthetic series built into the application (Table~\ref{tab:cases}):
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+\item a freeway network of 30 detectors over 7 days at 5-minute resolution, with four latent traffic factors, a moving congestion front and incidents;
+\item a $6\times8$ ocean grid over 3 years of daily data;
+\item a 20-node path whose regime changes every 400 steps.
+\end{itemize}
+Each uses a 25- or 20-location subnetwork, $m=2$, $\alpha=0.1$, and a 50/10/20/20 split.
+
+\begin{table*}[t]
+\centering\footnotesize
+\setlength{\tabcolsep}{3.6pt}
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+& \multicolumn{3}{c}{Retrospective (all)} & \multicolumn{2}{c}{Issued on test, persistence} & \multicolumn{3}{c}{Next set predicted (test)} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-6}\cmidrule(lr){7-9}
+Series ($q$, $K$) & eligible & nontrivial & moved & triangle & one-sided & persistence & ridge & subspace pers. \\
+\midrule
+Freeway (48, 4) & 1{,}093 / 1{,}910 & 1{,}002 & 109 & 0 / 404 & 51 / 404 & 393 / 404 & 394 / 404 & 381 / 404 \\
+Ocean grid (60, 3) & 660 / 1{,}035 & 660 & 57 & 0 / 220 & 52 / 220 & 216 / 220 & 216 / 220 & 212 / 220 \\
+Regimes (48, 3) & 780 / 1{,}152 & 780 & 148 & 240 / 240 & 240 / 240 & 240 / 240 & 240 / 240 & 240 / 240 \\
+METR-LA & \todo{run} &&&&&&& \\
+PEMS-BAY & \todo{run} &&&&&&& \\
+\bottomrule
+\end{tabular}
+\caption{Case studies (synthetic). Retrospective and prospective certificates had no violations or failures. ``Moved'' counts transitions with $P_{\rm act}>0$. Real-data rows are to be filled by \texttt{certify\_forecast.py}.}
+\label{tab:cases}
+\end{table*}
+
+\paragraph{Findings.} The retrospective certificate was eligible on 57--68\% of transitions, and nontrivial on nearly all eligible ones. Forecasting through the projector predicts the next optimal set well: persistence and ridge forecasts recover it in 393--394 of 404 freeway test transitions, against 381 for assuming no change. Of the 23 test moves, they catch 17--18 with 4--5 false alarms. The transformer reached the same next-set accuracy (394 of 404) but not a lower signal error than persistence (0.625 against 0.606) on this series, whose latent factors are close to random walks. Trained with the subspace-consistency term, its median projector error was 0.0294 against 0.0311 for persistence; we have not yet isolated the term's contribution with an ablation. The movement head improved on ``never moves'' (mean absolute error 0.161 against 0.193) but not on the distance of the forecast's own optimal set (0.094). Restricting $\hat S$ to the certified ball changed no prediction here. That is consistent with the theorem, but it means the ball is a safeguard rather than a source of accuracy on these data.
+
+\paragraph{Limitations.}
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+\item All reported numbers are synthetic; the METR-LA and PEMS-BAY rows are pending.
+\item The agents have been tested only with scripted stand-ins. Their writing has not been evaluated (Section~\ref{sec:protocol}).
+\item The proofreader checks numbers, not reasoning. A sentence can use correct numbers and draw a wrong conclusion, which is what the critic and the human raters are for.
+\item Expert commentary is simulated by one model and is labelled as such.
+\item Which models a viewer gets depends on their plan or keys. The log records the model that actually answered.
+\item Exact enumeration limits the tool to small subnetworks ($\binom{n}{m}\le6\times10^4$). The browser samples transitions above a cap; the Python script does not.
+\item Coverage is not guaranteed under the temporal dependence of real data.
+\item The triangle buffer is too conservative to issue certificates on traffic-like data, and Proposition~\ref{prop:direct} still awaits the authors' review.
+\end{itemize}
+
+% =====================================================================
+\section{Conclusion}
+
+A certificate is most useful when the people running it understand what it says. We put that understanding inside the tool, with a team of agents that have distinct roles and models. The engine computes every number, a script checks every number the agents write, a closed library supplies the sources, and a critic on a separate model argues with the drafts. The case studies also returned something to the mathematics: a measured cost of the triangle-inequality buffer and a one-sided alternative.
+
+Next steps:
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+\item run the real-data case studies;
+\item run the evaluation protocol of Section~\ref{sec:protocol};
+\item conduct a user study with practitioners.
+\end{itemize}
+
+\section*{Declarations}
+\noindent\textbf{AI-assisted technologies.} The tool calls language models at run time, as described in Section~\ref{sec:agents}. Claude (Anthropic) also assisted in writing the software, tests and a first draft of this paper under the authors' direction. All claims were checked by the authors, who take responsibility for the manuscript.
+
+\smallbreak
+\noindent\textbf{Data and code availability.} The tool, Python pipeline, tests and the scripts that generate every number in this paper are in the repository \url{https://github.com/sdg-bella/agentic-workflow-for-dynamic-sensor-placement}. METR-LA and PEMS-BAY are distributed with the DCRNN benchmark \cite{li2018dcrnn}; NOAA OISST is public.
+
+\smallbreak
+\noindent\textbf{Competing interests.} The authors have no relevant financial or non-financial interests to disclose.
+
+\smallbreak
+\noindent\textbf{Funding.} The research of LPS is partially supported by NSF FRG Award DMS2152107 and NSF CAREER Award DMS 1749013, and also supported in part by grants from the NSF (DMS2235451) and Simons Foundation (MP-TMPS-00005320) to the NSF-Simons National Institute for Theory and Mathematics in Biology (NITMB), and by a Simons Travel Award.
+
+
+\small
+\bibliographystyle{plain}
+\bibliography{references}
+
+\end{document}

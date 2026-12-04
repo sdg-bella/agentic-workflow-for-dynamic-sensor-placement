@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Movement Certificates for Dynamic D-Optimal Sensing</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="mast">
+  <div class="mast-top">
+    <div>
+      <h1>How far can the optimal sensors <em>move</em>?</h1>
+      <div class="sub">Upload a spatiotemporal dataset. The page learns a rolling low-dimensional subspace, finds the D-optimal sensor set, and certifies how far that set can travel on your movement graph, both after the next window is observed and before it, from a forecast.</div>
+    </div>
+    <div class="byline">
+      Isabella Yin &amp; Laura P. Schaposnik<br>
+      Paper 1: retrospective movement theorem<br>
+      Paper 2: forecast-assisted certificates<br>
+      <a href="https://github.com/sdg-bella/continuous-graph-sampling">Code on GitHub</a>
+    </div>
+  </div>
+  <nav class="tabs" aria-label="Sections">
+    <a href="#analyze">Analyze data</a>
+    <a href="#method">Method</a>
+    <a href="#related">Related work</a>
+    <a href="#formats">Data formats</a>
+  </nav>
+</header>
+
+<main>
+<!-- ================= ANALYZE ================= -->
+<section class="view" id="view-analyze">
+<div class="workbench">
+<aside class="controls" aria-label="Analysis settings">
+
+  <div class="step">
+    <h3><span class="n">1</span>Data</h3>
+    <div class="seg" role="radiogroup" aria-label="Data source">
+      <label><input type="radio" name="src" value="demo" checked>Example</label>
+      <label><input type="radio" name="src" value="file">Upload</label>
+      <label><input type="radio" name="src" value="url">From URL</label>
+    </div>
+    <div id="src-demo" class="row">
+      <select id="demo-kind" aria-label="Example dataset">
+        <option value="traffic">Freeway speeds (synthetic, 30 detectors, 5-min)</option>
+        <option value="ocean">Ocean temperature grid (synthetic, 6×8, daily)</option>
+        <option value="regimes">Three regimes on a path (synthetic)</option>
+      </select>
+    </div>
+    <div id="src-file" hidden>
+      <div class="drop" id="drop" tabindex="0" role="button" aria-label="Choose a data file"><b>Drop a file</b> or click to choose<br><span class="hint">.csv .tsv .txt .json .npy .h5 .nc</span></div>
+      <input type="file" id="file" hidden accept=".csv,.tsv,.txt,.json,.npy,.dat,.h5,.hdf5,.nc,.nc4">
+    </div>
+    <div id="src-url" hidden>
+      <div class="row"><input type="text" id="url" placeholder="https://raw.githubusercontent.com/…/data.csv"><button id="url-go">Load</button></div>
+      <div class="hint">GitHub “blob” links are converted to raw links. Network loading works when this page is served from GitHub Pages or opened as a local file; inside claude.ai the host blocks it, so upload the file instead.</div>
+    </div>
+
+    <div class="grid2" style="margin-top:8px">
+      <label class="fld"><span>Layout</span>
+        <select id="layout">
+          <option value="auto">Detect</option>
+          <option value="wide">Rows = time, columns = locations</option>
+          <option value="long">Long table: time, location, value</option>
+          <option value="transposed">Rows = locations, columns = time</option>
+          <option value="grid">Gridded field (flattened rows)</option>
+        </select></label>
+      <label class="fld"><span>Time column</span><select id="timecol"><option value="">none</option></select></label>
+    </div>
+    <div id="long-opts" class="grid2" hidden style="margin-top:6px">
+      <label class="fld"><span>Location column</span><select id="loccol"></select></label>
+      <label class="fld"><span>Value column</span><select id="valcol"></select></label>
+    </div>
+    <div id="grid-opts" class="grid2" hidden style="margin-top:6px">
+      <label class="fld"><span>Grid width (columns)</span><input type="number" id="gridw" min="1" value="8"></label>
+    </div>
+    <div class="grid2" style="margin-top:6px">
+      <label class="fld"><span>Max missing per location, %</span><input type="number" id="missmax" min="0" max="100" value="10"></label>
+      <div class="fld"><span>&nbsp;</span><div class="checks"><label><input type="checkbox" id="zeromiss">Zero means missing</label></div></div>
+    </div>
+    <div class="meta" id="data-meta"></div>
+  </div>
+
+  <div class="step">
+    <h3><span class="n">2</span>Movement geometry</h3>
+    <label class="fld"><span>Movement graph</span>
+      <select id="graphsrc">
+        <option value="auto">Automatic from what is available</option>
+        <option value="coords">k nearest by coordinates</option>
+        <option value="dist">k nearest by a distance file</option>
+        <option value="grid4">Grid, 4 neighbours</option>
+        <option value="grid8">Grid, 8 neighbours</option>
+        <option value="corr">k nearest by correlation (training rows)</option>
+        <option value="chain">Chain in column order</option>
+      </select></label>
+    <details class="more" id="geo-files"><summary>Coordinates or distance file</summary>
+      <div class="row"><button id="coords-btn" type="button">Coordinates…</button><span class="filechip" id="coords-name">none</span></div>
+      <div class="hint">CSV with an id column and lat/lon or x/y. METR-LA and PEMS-BAY location files work as distributed.</div>
+      <div class="row"><button id="dist-btn" type="button">Distances…</button><span class="filechip" id="dist-name">none</span></div>
+      <div class="hint">Edge list <code>from,to,cost</code> (as in distances_la_2012.csv) or a square matrix.</div>
+      <input type="file" id="coords-file" hidden accept=".csv,.txt,.tsv">
+      <input type="file" id="dist-file" hidden accept=".csv,.txt,.tsv">
+    </details>
+    <div class="grid3" style="margin-top:6px">
+      <label class="fld"><span>k neighbours</span><input type="number" id="knn" min="1" max="12" value="3"></label>
+      <label class="fld"><span>Distance</span><select id="metric"><option value="hops">hops</option><option value="weighted">edge length</option></select></label>
+      <label class="fld"><span>Locations n</span><input type="number" id="nsel" min="3" max="80" value="25"></label>
+    </div>
+    <div class="grid2" style="margin-top:6px">
+      <label class="fld"><span>Subnetwork rule</span><select id="selrule"><option value="bfs">Breadth-first from start</option><option value="first">First n in column order</option></select></label>
+      <label class="fld"><span>Start location</span><select id="startloc"></select></label>
+    </div>
+    <div class="meta" id="geo-meta"></div>
+  </div>
+
+  <div class="step">
+    <h3><span class="n">3</span>Subspace and design</h3>
+    <div class="grid3">
+      <label class="fld"><span>Window q</span><input type="number" id="q" min="2" value="48"></label>
+      <label class="fld"><span>Rank K</span><input type="number" id="K" min="1" value="5"></label>
+      <label class="fld"><span>Sensors m</span><input type="number" id="m" min="1" max="4" value="2"></label>
+    </div>
+    <div class="grid2" style="margin-top:6px">
+      <label class="fld"><span>Window matrix</span><select id="center"><option value="raw">Raw (as in Paper 1)</option><option value="center">Centred per window</option></select></label>
+      <label class="fld"><span>Max transitions</span><input type="number" id="maxT" min="200" max="20000" step="100" value="3000"></label>
+    </div>
+    <div class="hint" id="combo-hint"></div>
+  </div>
+
+  <div class="step">
+    <h3><span class="n">4</span>Approach</h3>
+    <div class="checks">
+      <label><input type="checkbox" checked disabled>Retrospective certificate<small>Q(t+1) observed; r = ρ(t). Paper 1, Theorem 3.4.</small></label>
+      <label><input type="checkbox" id="do-prosp" checked>Prospective certificate<small>Forecast Q̂(t+1), calibrate a buffer ζ, certify with r = ρ̂(t) + ζ. Paper 2, Theorem 3.1.</small></label>
+      <label><input type="checkbox" id="do-tod" checked>Time-of-day pattern of movement<small>Needs timestamps.</small></label>
+    </div>
+    <div id="prosp-opts">
+      <h4 style="font:600 12px var(--sans);color:var(--ink-3);text-transform:uppercase;letter-spacing:.06em;margin:12px 0 4px">Forecasters</h4>
+      <div class="checks" id="models">
+        <label><input type="checkbox" value="persistence" checked>Persistence<small>x̂(t+1) = x(t), then refresh the window and take its SVD</small></label>
+        <label><input type="checkbox" value="seasonal">Seasonal naive<small>x̂(t+1) = x(t+1−period)</small></label>
+        <label><input type="checkbox" value="ridge" checked>Per-node ridge AR<small>linear in the node’s own last L values</small></label>
+        <label><input type="checkbox" value="graph" checked>Graph ridge<small>own lags plus the mean of graph neighbours’ lags</small></label>
+        <label><input type="checkbox" value="var">Ridge VAR<small>all nodes, 2 lags; slow for large n</small></label>
+        <label><input type="checkbox" value="subspace" checked>Subspace persistence<small>Q̂(t+1) = Q(t); reference point, not a signal forecast</small></label>
+        <label><input type="checkbox" value="grassmann">Grassmann geodesic extrapolation<small>continue the geodesic from Q(t−1) through Q(t)</small></label>
+      </div>
+      <details class="more"><summary>Bring your own forecaster (GNN, transformer, …)</summary>
+        <div class="hint">Upload predictions with the same layout as the data: row r holds x̂ for row r, made using rows before r only. Use the same columns and timestamps. Blank rows are skipped.</div>
+        <div class="row"><button id="ext-btn" type="button">Forecast file…</button><span class="filechip" id="ext-name">none</span></div>
+        <label class="fld"><span>Label</span><input type="text" id="ext-label" value="Uploaded forecast"></label>
+        <input type="file" id="ext-file" hidden accept=".csv,.tsv,.txt,.json,.npy">
+      </details>
+      <div class="grid3" style="margin-top:8px">
+        <label class="fld"><span>Lags L</span><input type="number" id="lags" min="1" max="24" value="3"></label>
+        <label class="fld"><span>Period</span><input type="number" id="period" min="0" value="288"></label>
+        <label class="fld"><span>α</span><input type="number" id="alpha" min="0.01" max="0.5" step="0.01" value="0.1"></label>
+      </div>
+      <div class="grid2" style="margin-top:6px">
+        <label class="fld"><span>Buffer</span><select id="buffer"><option value="triangle">ζ bounds ‖Q̂ − Q‖ (Thm 3.1)</option><option value="direct">ζ bounds ρ − ρ̂ directly</option></select></label>
+        <label class="fld"><span>Calibration</span><select id="calib"><option value="split">Split conformal</option><option value="aci">Adaptive (ACI)</option></select></label>
+      </div>
+      <div class="grid3" style="margin-top:6px">
+        <label class="fld"><span>Train</span><input type="number" id="ftrain" min="0.1" max="0.8" step="0.05" value="0.5"></label>
+        <label class="fld"><span>Tune</span><input type="number" id="ftune" min="0" max="0.4" step="0.05" value="0.1"></label>
+        <label class="fld"><span>Calibrate</span><input type="number" id="fcal" min="0.05" max="0.5" step="0.05" value="0.2"></label>
+      </div>
+      <div class="hint">Blocks are chronological. Test is what remains. Forecasters are fitted on train, λ and β are chosen on tune, ζ on calibrate.</div>
+    </div>
+  </div>
+
+  <div class="step">
+    <button class="primary" id="run">Run analysis</button>
+    <div class="progress" id="prog"><div></div></div>
+    <div class="status" id="status" role="status"></div>
+  </div>
+</aside>
+
+<div class="results" id="results">
+  <div class="panel empty" id="empty">
+    <h2>Start with an example, or bring your own data.</h2>
+    <p>Any table of measurements taken at fixed locations over time will do: traffic detectors, weather stations, ocean grid cells, air-quality monitors. The page treats each column as a candidate sensor location.</p>
+    <ol>
+      <li>From every rolling window of <i>q</i> rows it takes the leading <i>K</i> right singular vectors and forms the projector Q(t).</li>
+      <li>It finds the best <i>m</i> locations by log det Q(t)<sub>SS</sub>, over every <i>m</i>-subset, and the distance margin to configurations far away on the movement graph.</li>
+      <li>It reports the smallest radius the theorem certifies, P<sub>cert</sub>, and compares it with how far the optimum actually moved.</li>
+      <li>With forecasting on, it repeats the certificate before Q(t+1) is seen, using a forecast and a calibrated error buffer.</li>
+    </ol>
+    <p>Nothing leaves your browser. The run happens on this page.</p>
+  </div>
+  <div id="out" hidden></div>
+</div>
+</div>
+</section>
+
+<!-- ================= METHOD ================= -->
+<section class="view" id="view-method">
+<article class="prose">
+<h2>What the page computes</h2>
+<p>Let x(t) ∈ ℝ<sup>n</sup> be the signal at <i>n</i> candidate locations. The rolling window X(t) stacks the last <i>q</i> rows. Its leading <i>K</i> right singular vectors V(t) give the empirical projector</p>
+<div class="eq">Q(t) = V(t) V(t)<sup>⊤</sup>,  &nbsp; F<sub>t</sub>(S) = log det Q(t)<sub>SS</sub> for |S| = m ≤ K.</div>
+<p>The reference optimizer S*<sub>t</sub> maximizes F<sub>t</sub> over all <i>m</i>-subsets (enumerated exactly). Movement between two configurations is the bottleneck matching distance on a fixed movement graph, d<sub>match</sub>(S, S′) = min over bijections π of max<sub>i</sub> d(s<sub>i</sub>, s′<sub>π(i)</sub>).</p>
+
+<h3>Retrospective certificate (Paper 1)</h3>
+<p>With projector drift ρ(t) = ‖Q(t) − Q(t+1)‖<sub>2</sub>, λ* = λ<sub>min</sub>(Q(t)<sub>S*S*</sub>), d* = det Q(t)<sub>S*S*</sub> and any r ≥ ρ(t):</p>
+<div class="eq">η₁ = 2mr / λ*, &nbsp; η₂ = 2mr e<sup>η₁</sup> / d*, &nbsp; B(r) = η₁ + η₂.</div>
+<p>If r ≤ λ*/2 and r ≤ d* e<sup>−η₁</sup>/2 (the two smallness conditions), then M(P) &gt; B(r) implies every maximizer of F<sub>t+1</sub> lies within matching distance P of S*<sub>t</sub>. Here M(P) is the distance margin: the smallest loss F<sub>t</sub>(S*) − F<sub>t</sub>(S) among configurations more than P away, +∞ if there are none. The page reports P<sub>cert</sub>, the smallest P with M(P) &gt; B(r), and calls it nontrivial when P<sub>cert</sub> &lt; P<sub>max</sub>.</p>
+<p>The two smallness conditions are equivalent to one number, the eligibility index</p>
+<div class="eq">E<sub>t</sub>(r) = max{ 2r/λ*, 2r e<sup>η₁</sup>/d* } ≤ 1,</div>
+<p>and a radius certifies exactly when the normalized margin R<sub>t</sub>(P; r) = M(P)/B(r) exceeds 1 (for r = 0, B = 0 and any positive margin certifies).</p>
+
+<h3>Prospective certificate (Paper 2)</h3>
+<p>A forecaster predicts x̂(t+1). Appending it to the window and taking the SVD gives Q̂(t+1); persistence means x̂(t+1) = x(t) followed by this refresh, not Q̂ = Q(t). Two subspace-level forecasters skip the signal and predict Q̂ directly: subspace persistence and Grassmann geodesic extrapolation. With ρ̂(t) = ‖Q(t) − Q̂(t+1)‖<sub>2</sub>:</p>
+<div class="eq">‖Q̂(t+1) − Q(t+1)‖<sub>2</sub> ≤ ζ &nbsp;⟹&nbsp; ρ(t) ≤ ρ̂(t) + ζ =: r<sub>pred</sub>,</div>
+<p>so the retrospective theorem applies with r = r<sub>pred</sub>, using only information available at time t. The procedure issues a radius P<sub>pcert</sub> when E<sub>t</sub>(r<sub>pred</sub>) ≤ 1 and abstains otherwise. On the event the buffer covers, r<sub>pred</sub> ≥ ρ(t), so P<sub>pcert</sub> ≥ P<sub>cert</sub>: forecasting can only cost radius.</p>
+<p><b>Alternative buffer.</b> The theorem only needs some r ≥ ρ(t). The option “ζ bounds ρ − ρ̂ directly” calibrates the one-sided residual ρ(t) − ρ̂(t) instead of the projector error. Because ρ − ρ̂ ≤ ‖Q̂ − Q(t+1)‖ always, this buffer is never larger than the triangle-inequality one at the same coverage, and the certificate argument is unchanged on the event ρ(t) ≤ r<sub>pred</sub>. It is offered here for comparison; it is not part of the current Paper 2 draft.</p>
+
+<h3>What the coverage numbers mean</h3>
+<p>Split conformal takes ζ as the ⌈(n<sub>cal</sub>+1)(1−α)⌉-th smallest calibration score (+∞ if that index exceeds n<sub>cal</sub>). Its guarantee is marginal, P(covered) ≥ 1 − α, and only under exchangeability of calibration and test scores. Overlapping windows of a time series are not exchangeable, and disjoint time blocks do not make them so. The page therefore reports coverage as an observed frequency on the test block, separately over all test transitions and over transitions where a certificate was issued. A marginal bound controls P(issued and failed); it does not bound the failure rate conditional on issuing, and it is not simultaneous over the test sequence.</p>
+<p>Adaptive conformal inference (Gibbs &amp; Candès, 2021) updates the level online, α<sub>t+1</sub> = α<sub>t</sub> + γ(α − err<sub>t</sub>), and guarantees long-run average coverage near 1 − α without distributional assumptions. That is a statement about the frequency of misses over time, not about any single transition.</p>
+
+<h3>Numerical conventions</h3>
+<table class="t">
+<tr><th>Quantity</th><th>Convention</th></tr>
+<tr><td>Singular compression</td><td>det Q<sub>SS</sub> ≤ 10<sup>−13</sup> gives F = −∞</td></tr>
+<tr><td>Retained maximizers</td><td>within 10<sup>−9</sup> + 10<sup>−9</sup> max(1, |F<sub>max</sub>|) of the maximum; P<sub>act</sub> is the largest distance from S*<sub>t</sub> to any of them</td></tr>
+<tr><td>Margin gaps</td><td>|M(P)| &lt; 10<sup>−10</sup> set to 0</td></tr>
+<tr><td>Smallness conditions</td><td>tested with tolerance 10<sup>−12</sup></td></tr>
+<tr><td>Projector distance</td><td>‖(I − V<sub>a</sub>V<sub>a</sub><sup>⊤</sup>)V<sub>b</sub>‖<sub>2</sub>, exact for equal-rank projectors and accurate for small angles</td></tr>
+<tr><td>Radii</td><td>with hop distances, integers; with edge lengths, the distinct matching distances that occur</td></tr>
+<tr><td>Windows</td><td>never span a missing row or a gap in timestamps</td></tr>
+<tr><td>Sampling</td><td>when there are more transitions than the cap, every s-th transition is kept within each block</td></tr>
+</table>
+<p>The singular-value ratio σ<sub>K</sub>/σ<sub>K+1</sub> is recorded as a diagnostic. It is not a hypothesis of the theorem, but a ratio near 1 means the rank-<i>K</i> subspace is close to ambiguous and will tend to drift.</p>
+
+<h3>The four properties</h3>
+<p>The applicability panel scores four observable properties that make certification useful (not a characterization of all data to which the theorem applies): a fixed, meaningful movement geometry; forecastable low-dimensional structure; a well-conditioned current design; and geometric separation of near-optimal alternatives. It then places the dataset in one of four regimes: stable and separated (strong certificates), stable but flat (eligible, trivial), large drift (ineligible), poorly conditioned (ineligible despite modest drift). The thresholds behind the labels are heuristics printed next to them.</p>
+</article>
+</section>
+
+<!-- ================= RELATED ================= -->
+<section class="view" id="view-related">
+<article class="prose" id="related-body"></article>
+</section>
+
+<!-- ================= FORMATS ================= -->
+<section class="view" id="view-formats">
+<article class="prose">
+<h2>Data the page can read</h2>
+<table class="t">
+<tr><th>Layout</th><th>What it looks like</th><th>Typical source</th></tr>
+<tr><td>Rows = time</td><td>One row per timestamp, one column per location. An optional time column is detected by name or by content.</td><td>Traffic detectors after <code>df.to_csv()</code>, station networks</td></tr>
+<tr><td>Long table</td><td>Three columns: time, location, value. Pivoted on load.</td><td>Database exports, air-quality feeds</td></tr>
+<tr><td>Rows = locations</td><td>One row per location, one column per timestamp.</td><td>Some sensor portals</td></tr>
+<tr><td>Gridded field</td><td>Rows = time, columns = grid cells in row-major order, with the grid width given. A 3-D <code>.npy</code> array (time × rows × columns) is read directly. Cells that are always missing (land) are dropped.</td><td>OISST, reanalysis, satellite products</td></tr>
+<tr><td>JSON</td><td>Array of arrays, array of records, pandas <code>orient="split"</code>, or <code>{"locations":[…], "times":[…], "values":[[…]], "coords":[[lat,lon],…]}</code></td><td>APIs, notebooks</td></tr>
+<tr><td>HDF5 / netCDF4</td><td><code>.h5</code> written by pandas (<code>df.to_hdf</code>, fixed format), or any HDF5/netCDF4 file with a 2-D or 3-D numeric array. Read in the browser with jsfive; nothing is uploaded.</td><td>METR-LA, PEMS-BAY, OISST</td></tr>
+<tr><td>NumPy</td><td><code>.npy</code>, float or int, 2-D or 3-D, C or Fortran order</td><td><code>np.save</code></td></tr>
+</table>
+<p>Missing values: blank, NA, NaN, null, None, “-”. Tick “zero means missing” for loop-detector data, where 0 mph is a dropout. Timestamps without a zone are read as UTC. If timestamps are present, the page finds the usual step and refuses to join windows across a larger gap.</p>
+
+<h3>Converting the benchmark files</h3>
+<p>METR-LA and PEMS-BAY ship as pandas HDF5 (<code>metr-la.h5</code>, <code>pems-bay.h5</code>). Upload them directly: the page reads the HDF5 file in your browser and can save it back out as CSV. If you prefer to convert yourself:</p>
+<pre class="code">import pandas as pd
+df = pd.read_hdf("metr-la.h5")          # index = timestamps, columns = sensor ids
+df.to_csv("metr-la.csv")                # upload this; tick "zero means missing"
+# geometry: graph_sensor_locations.csv  (sensor_id, latitude, longitude)
+#       or: distances_la_2012.csv       (from, to, cost)</pre>
+<p>NOAA OISST netCDF4 files are HDF5 too. The page picks the largest gridded variable (sst), drops size-1 axes, applies scale_factor and _FillValue, and reads time and lat/lon. A full global file is large, so cut a region first:</p>
+<pre class="code">import xarray as xr, numpy as np
+ds = xr.open_mfdataset("oisst-avhrr-v02r01.2020*.nc")
+box = ds.sst.isel(zlev=0).sel(lat=slice(30, 36), lon=slice(220, 228))
+np.save("oisst_box.npy", box.values.astype("float32"))   # time x lat x lon, NaN on land</pre>
+
+<h3>Movement geometry</h3>
+<p>The movement graph is separate from the signal model. It says where a sensing resource can travel, and the certificate’s radius is measured on it. Sources, in the order “automatic” tries them: a distance file (k nearest by cost), a coordinates file (k nearest by great-circle or Euclidean distance), the grid of a gridded field (4 neighbours), and finally a chain in column order. The chain is a placeholder: if your locations have no geometry, the radius means “positions in the column order”, which is rarely what you want. Correlation-based neighbours are available but are learned from data, so they are fitted on training rows only.</p>
+<p>The certificate needs every <i>m</i>-subset of the selected locations, so the analysis runs on a connected subnetwork of <i>n</i> locations (25 by default, as in Paper 1). The subnetwork is a breadth-first ball from the start location inside the largest connected component, chosen before any theorem quantity is computed.</p>
+
+<h3>Reproducibility</h3>
+<p>“Export” in the results writes the full configuration as JSON: the selected location ids, block boundaries as timestamps, preprocessing switches and a checksum of the data. Commit it to the repository next to the scripts so a run can be repeated exactly.</p>
+</article>
+</section>
+</main>
+<footer class="foot">Everything runs locally in your browser. Exact enumeration limits the subnetwork size; see Method for every convention.</footer>
+<div class="tip" id="tip"></div>
+
+<script src="engine.js" id="engine-src"></script>
+<script src="app.js"></script>
+<script src="agents.js"></script>
+</body>
+</html>

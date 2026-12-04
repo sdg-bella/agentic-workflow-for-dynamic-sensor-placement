@@ -1,0 +1,18 @@
+@font-face{font-family:Fredoka;src:url(node_modules/@fontsource/fredoka/files/fredoka-latin-400-normal.woff2);font-weight:400}
+@font-face{font-family:Fredoka;src:url(node_modules/@fontsource/fredoka/files/fredoka-latin-500-normal.woff2);font-weight:500}
+@font-face{font-family:Fredoka;src:url(node_modules/@fontsource/fredoka/files/fredoka-latin-600-normal.woff2);font-weight:600}
+@font-face{font-family:Nunito;src:url(node_modules/@fontsource/nunito/files/nunito-latin-400-normal.woff2);font-weight:400}
+@font-face{font-family:Nunito;src:url(node_modules/@fontsource/nunito/files/nunito-latin-600-normal.woff2);font-weight:600}
+@font-face{font-family:Nunito;src:url(node_modules/@fontsource/nunito/files/nunito-latin-700-normal.woff2);font-weight:700}
+@font-face{font-family:Nunito;src:url(node_modules/@fontsource/nunito/files/nunito-latin-800-normal.woff2);font-weight:800}
+:root{--bg:#f3f7ee;--sage:#c5dbbe;--sage-d:#9fbe95;--leaf:#5d8f62;--forest:#2c4632;--ink2:#56705b;--butter:#f7e8b4;--peach:#f6cdb6;--rose:#d9785a;--mist:#dcebe4}
+*{box-sizing:border-box;margin:0}
+html,body{width:1920px;height:1080px}
+body{background:var(--bg);background-image:radial-gradient(#d3e2cc 1.6px,transparent 1.6px);background-size:34px 34px;color:var(--forest);font-family:Nunito;overflow:hidden;position:relative}
+.frame{position:absolute;inset:64px 84px}
+.sticker{display:inline-block;font:600 24px Fredoka;background:var(--butter);padding:8px 22px;border-radius:999px;transform:rotate(-2deg);box-shadow:0 3px 0 #e4cf86}
+h1{font:500 80px/1.05 Fredoka;margin-top:22px;letter-spacing:-.005em}
+h1 em{font-style:normal;color:var(--leaf)}
+.blob{position:absolute;border-radius:50%;filter:blur(0);opacity:.55}
+.foot{position:absolute;left:84px;right:84px;bottom:36px;display:flex;justify-content:space-between;font:600 20px Nunito;color:var(--ink2)}
+.foot b{font:600 20px Fredoka;background:#fff;border-radius:999px;padding:4px 16px}
